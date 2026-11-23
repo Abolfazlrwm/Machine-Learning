@@ -1,0 +1,43 @@
+name: Landing deploy
+
+# Redeploys the static portfolio front door (landing/) to Vercel whenever it
+# changes on main. Secrets VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID
+# are configured on the repository.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "landing/**"
+      - ".github/workflows/landing-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vercel:
+    name: Deploy landing page to Vercel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy (production)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npx -y vercel@latest deploy landing \
+            --prod --yes --name abolfazlrwm-ml-portfolio \
+            --token "$VERCEL_TOKEN"
+
+      - name: Smoke-check the alias
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          sleep 10
+          code=$(curl -s -o /dev/null -w "%{http_code}" -L https://abolfazlrwm-ml-portfolio.vercel.app)
+          echo "alias status: $code"
+          [ "$code" = "200" ] || { echo "alias did not return 200"; exit 1; }
