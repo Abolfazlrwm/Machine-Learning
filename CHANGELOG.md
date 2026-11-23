@@ -4,6 +4,21 @@ All notable changes to this portfolio are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versioning follows SemVer on the repository-level tags (`v*`).
 
+## [2.12.0] — 2026-11-23
+
+### Added — portfolio front door
+- **Landing page on Vercel**: a single-page, dependency-free portfolio site
+  (`landing/index.html`) — hero with the reproducibility stats, live-demo
+  cards (both HF Spaces + the API Live tour), six project cards carrying the
+  real evaluation numbers, an SVG strip of the serving pipeline and
+  Engineering-Decision teasers linking to the ADR page. Deployed to
+  https://abolfazlrwm-ml-portfolio.vercel.app
+- **Auto-deploy**: GitHub Actions redeploys `landing/` to Vercel on every
+  change (`landing-deploy.yml`), with the Vercel credentials wired as
+  repository secrets and a post-deploy smoke check of the alias.
+- **Wiring**: the repository homepage now points at the landing page and the
+  README badge row leads with a live Portfolio badge.
+
 ## [2.11.0] — 2026-11-23
 
 ### Added — engineering transparency
