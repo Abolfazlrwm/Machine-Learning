@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Abolfazl Ranjbaran — Machine Learning Portfolio</title>
-<meta name="description" content="A production-shaped ML portfolio: Persian RAG with hybrid retrieval, a GPT trained on raw-NumPy autograd, honest backtests — 320+ tests, 93% coverage, 2 live demos. Every number reproducible.">
+<meta name="description" content="A production-shaped ML portfolio: Persian RAG with hybrid retrieval, a GPT trained on raw-NumPy autograd, honest backtests — 320+ tests, 93% coverage, live demos you can run right here.">
+<meta name="theme-color" content="#0f1014">
 <meta property="og:title" content="Abolfazl Ranjbaran — Machine Learning Portfolio">
 <meta property="og:description" content="Persian RAG with hybrid retrieval, GPT from raw NumPy, honest backtests. 320+ tests, 93% coverage, live demos.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1b26'/%3E%3Cpath d='M7 22 12 10l5 12M12 17h6M22 10v12' stroke='%237aa2f7' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -13,15 +14,23 @@
   --bg:#0f1014; --panel:#161720; --panel2:#1a1b26; --line:#262a3b;
   --text:#e6e8ef; --muted:#9aa1b5; --accent:#7aa2f7; --amber:#ffd21e;
   --green:#3fb950; --red:#f7768e;
+  --radius:14px; --radius-sm:8px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none !important;animation:none !important}
+}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Vazirmatn",Tahoma,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--accent);color:#0b1020;padding:.5rem 1rem;border-radius:0 0 var(--radius-sm) 0;z-index:100;font-weight:600}
+.skip-link:focus{left:0}
 .wrap{max-width:1080px;margin:0 auto;padding:0 clamp(1rem,4vw,2rem)}
 /* nav */
-nav{position:sticky;top:0;z-index:50;background:rgba(15,16,20,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav{position:sticky;top:0;z-index:50;background:rgba(15,16,20,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .nav-in{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 0;flex-wrap:wrap}
 .brand{font-weight:700;letter-spacing:.02em;color:var(--text);font-size:clamp(.95rem,2.5vw,1.1rem)}
 .brand span{color:var(--accent)}
@@ -35,12 +44,13 @@ h1{font-size:clamp(1.9rem,6vw,3.2rem);line-height:1.15;letter-spacing:-.02em;mar
 h1 em{font-style:normal;color:var(--accent)}
 .lede{max-width:640px;color:var(--muted);font-size:clamp(1rem,2.6vw,1.15rem);margin-bottom:1.6rem}
 .cta{display:flex;gap:.8rem;flex-wrap:wrap}
+.cta img{vertical-align:middle;margin-top:1rem}
 .btn{display:inline-block;padding:.65rem 1.25rem;border-radius:10px;font-weight:600;font-size:.95rem;border:1px solid var(--line);transition:.15s}
 .btn:hover{text-decoration:none;transform:translateY(-1px)}
 .btn-primary{background:var(--accent);color:#0b1020;border-color:transparent}
 .btn-primary:hover{background:#8fb5ff}
 .btn-ghost{color:var(--text);background:var(--panel)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:clamp(1.8rem,5vw,2.6rem)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-top:clamp(1.8rem,5vw,2.6rem)}
 .stat{background:var(--panel2);padding:1rem 1.1rem;text-align:center}
 .stat b{display:block;font-size:clamp(1.15rem,3.4vw,1.5rem);color:var(--accent)}
 .stat span{font-size:.8rem;color:var(--muted)}
@@ -48,39 +58,65 @@ h1 em{font-style:normal;color:var(--accent)}
 section{padding:clamp(2.6rem,7vw,4rem) 0}
 h2{font-size:clamp(1.4rem,4.5vw,2rem);letter-spacing:-.01em;margin-bottom:.4rem}
 .sub{color:var(--muted);max-width:660px;margin-bottom:2rem}
-/* demo cards */
-.demo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:1.1rem}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:1.3rem;transition:.15s}
-.card:hover{border-color:rgba(122,162,247,.5);transform:translateY(-2px)}
+/* cards */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1.3rem;transition:.15s}
+.card:hover{border-color:rgba(122,162,247,.5)}
 .card h3{font-size:1.05rem;margin-bottom:.45rem}
 .card p{color:var(--muted);font-size:.92rem;margin-bottom:1rem}
 .badge{display:inline-block;font-size:.72rem;font-weight:700;letter-spacing:.05em;padding:.18rem .55rem;border-radius:999px;margin-bottom:.7rem}
 .badge-live{background:rgba(255,210,30,.12);color:var(--amber)}
 .badge-doc{background:rgba(122,162,247,.12);color:var(--accent)}
 .badge-gh{background:rgba(63,185,80,.12);color:var(--green)}
+.links{display:flex;gap:.9rem;flex-wrap:wrap;font-size:.88rem}
+.demo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:1.1rem;margin-top:1.6rem}
+/* live demo tabs */
+.tabbar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+.tab{font:inherit;font-size:.9rem;font-weight:600;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.5rem 1.1rem;cursor:pointer;transition:.15s}
+.tab:hover{color:var(--text);border-color:rgba(122,162,247,.5)}
+.tab[aria-selected="true"]{color:#0b1020;background:var(--accent);border-color:transparent}
+.frame-box{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--panel2)}
+.frame-box iframe{display:block;width:100%;height:min(68vh,680px);border:0;background:#0f1014}
+.frame-note{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;color:var(--muted);font-size:.85rem;margin-top:.8rem}
 /* project cards */
 .proj-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.1rem}
 .proj h3{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}
 .proj code{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:.05rem .4rem;font-size:.78rem;color:var(--accent)}
-.metric{margin:1rem 0;padding:.75rem .9rem;border-left:3px solid var(--accent);background:rgba(122,162,247,.06);border-radius:0 8px 8px 0;font-size:.86rem}
+.metric{margin:1rem 0;padding:.75rem .9rem;border-left:3px solid var(--accent);background:rgba(122,162,247,.06);border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-size:.86rem}
 .metric b{color:var(--accent)}
 .chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}
 .chip{font-size:.72rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:.14rem .6rem;background:var(--panel2)}
-.links{display:flex;gap:.9rem;flex-wrap:wrap;font-size:.88rem}
 .serve{grid-column:1/-1;border:1px dashed rgba(122,162,247,.4);background:rgba(122,162,247,.04)}
+/* getting started */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.1rem;counter-reset:step}
+.step{counter-increment:step;position:relative}
+.step h3::before{content:"Step " counter(step);display:block;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:.3rem}
+.codeblock{background:#0b0c10;border:1px solid var(--line);border-radius:var(--radius-sm);padding:.9rem 1rem;overflow-x:auto;font-size:.82rem;line-height:1.7;margin-top:.6rem}
+.codeblock code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#c3d3ff;white-space:pre}
+.codeblock .c{color:#6b7280}
 /* pipeline */
 .pipe{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:.4rem 0 1rem}
 .pipe svg{min-width:860px;width:100%;height:auto}
-/* decisions */
-.adr-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
+/* decisions + use-cases */
+.adr-list,.use-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
 .adr{border-top:2px solid var(--accent);padding-top:.8rem}
 .adr b{display:block;margin-bottom:.3rem;font-size:.95rem}
-.adr span{color:var(--muted);font-size:.86rem}
+.adr span,.use p{color:var(--muted);font-size:.86rem}
+.use b{display:block;margin-bottom:.3rem}
+/* faq */
+.faq{max-width:760px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);margin-bottom:.7rem}
+summary{cursor:pointer;padding:.9rem 1.1rem;font-weight:600;font-size:.95rem;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"›";display:inline-block;margin-right:.6rem;color:var(--accent);transition:.15s}
+details[open] summary::before{transform:rotate(90deg)}
+details .a{padding:0 1.1rem 1rem;color:var(--muted);font-size:.9rem}
+details .a a{word-break:break-word}
 /* footer */
 footer{border-top:1px solid var(--line);padding:2rem 0 3rem;color:var(--muted);font-size:.88rem}
 footer .wrap{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 footer a{color:var(--muted)}
 footer a:hover{color:var(--text)}
+footer img{vertical-align:middle}
 @media (max-width:640px){
   .nav-in{justify-content:center}
   .stats{grid-template-columns:repeat(2,1fr)}
@@ -89,20 +125,23 @@ footer a:hover{color:var(--text)}
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
-<nav>
+<nav aria-label="Main">
   <div class="wrap nav-in">
     <div class="brand">AR<span>.</span>ML</div>
     <div class="nav-links">
-      <a href="#demos">Live demos</a>
+      <a href="#try">Try live</a>
       <a href="#projects">Projects</a>
-      <a href="#architecture">Architecture</a>
-      <a href="#decisions">Decisions</a>
+      <a href="#start">Get started</a>
+      <a href="#faq">FAQ</a>
       <a href="https://github.com/Abolfazlrwm/Machine-Learning">GitHub</a>
       <a href="https://abolfazlrwm.github.io/Machine-Learning/">Docs</a>
     </div>
   </div>
 </nav>
+
+<main id="main">
 
 <header class="hero">
   <div class="wrap">
@@ -113,7 +152,7 @@ footer a:hover{color:var(--text)}
     reproducible from committed code, seeds and golden sets.</p>
     <div class="cta">
       <a class="btn btn-primary" href="https://github.com/Abolfazlrwm/Machine-Learning">★ GitHub repository</a>
-      <a class="btn btn-ghost" href="https://huggingface.co/spaces/Abol0pati/farsi-rag-assistant">Live RAG assistant</a>
+      <a class="btn btn-ghost" href="#try">Try the live demos</a>
       <a class="btn btn-ghost" href="https://abolfazlrwm.github.io/Machine-Learning/">Read the docs</a>
     </div>
     <div class="stats">
@@ -123,30 +162,50 @@ footer a:hover{color:var(--text)}
       <div class="stat"><b>5</b><span>CI layers incl. CodeQL SAST</span></div>
       <div class="stat"><b>2</b><span>live demos, free-tier hosted</span></div>
     </div>
+    <div class="cta"><a href="https://github.com/Abolfazlrwm/Machine-Learning/releases"><img src="https://img.shields.io/github/v/release/Abolfazlrwm/Machine-Learning?label=Latest%20release&labelColor=1a1b26&color=3fb950" alt="Latest release" loading="lazy"></a></div>
   </div>
 </header>
 
-<section id="demos">
+<section id="try">
   <div class="wrap">
-    <h2>Try it live</h2>
-    <p class="sub">No screenshots-only portfolio. The two flagship models run as public Spaces, and the REST API
-    is documented with a verbatim captured session — timings, traces and all.</p>
+    <h2>Try it right here</h2>
+    <p class="sub">The two flagship models run as public Hugging Face Spaces, embedded below — no signup,
+    nothing to install. First load can take a minute: free-tier Spaces sleep and cold-start on demand.</p>
+    <div class="tabbar" role="tablist" aria-label="Live demos">
+      <button class="tab" id="tab-rag" role="tab" aria-selected="true" aria-controls="frame-rag">Persian RAG assistant</button>
+      <button class="tab" id="tab-gpt" role="tab" aria-selected="false" aria-controls="frame-gpt" tabindex="-1">GPT in your browser</button>
+    </div>
+    <div class="frame-box">
+      <iframe id="frame-rag" role="tabpanel" aria-labelledby="tab-rag" title="Live demo: Persian RAG assistant"
+        src="https://huggingface.co/spaces/Abol0pati/farsi-rag-assistant?embed=true"
+        loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <iframe id="frame-gpt" role="tabpanel" aria-labelledby="tab-gpt" title="Live demo: GPT trained from scratch, running in the browser"
+        data-src="https://huggingface.co/spaces/Abol0pati/tiny-gpt-fa?embed=true" hidden
+        loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>
+    <div class="frame-note">
+      <span>If the embed is slow or blocked, open the Space directly:</span>
+      <span class="links">
+        <a href="https://huggingface.co/spaces/Abol0pati/farsi-rag-assistant">RAG standalone →</a>
+        <a href="https://huggingface.co/spaces/Abol0pati/tiny-gpt-fa">TinyGPT standalone →</a>
+        <a href="https://abolfazlrwm.github.io/Machine-Learning/api-live/">REST API live tour →</a>
+      </span>
+    </div>
     <div class="demo-grid">
       <div class="card">
         <span class="badge badge-live">LIVE</span>
         <h3>Persian RAG assistant</h3>
         <p>Hybrid BM25 + dense retrieval with RRF fusion, re-ranking, prompt-injection guardrails and a
         paraphrase-aware answer cache — answering Persian questions with cited sources.</p>
-        <div class="links"><a href="https://huggingface.co/spaces/Abol0pati/farsi-rag-assistant">Open Space →</a>
-        <a href="https://abolfazlrwm.github.io/Machine-Learning/rag/architecture/">Architecture →</a></div>
+        <div class="links"><a href="https://abolfazlrwm.github.io/Machine-Learning/rag/architecture/">Architecture →</a>
+        <a href="https://abolfazlrwm.github.io/Machine-Learning/rag/evaluation/">Evaluation →</a></div>
       </div>
       <div class="card">
         <span class="badge badge-live">LIVE</span>
         <h3>GPT, trained from scratch — in your browser</h3>
         <p>The unchanged raw-NumPy stack runs in-browser via Pyodide/WASM: a 249k-parameter char-level
         transformer generating Persian text, no server involved.</p>
-        <div class="links"><a href="https://huggingface.co/spaces/Abol0pati/tiny-gpt-fa">Open Space →</a>
-        <a href="https://abolfazlrwm.github.io/Machine-Learning/tiny-gpt/">How it works →</a></div>
+        <div class="links"><a href="https://abolfazlrwm.github.io/Machine-Learning/tiny-gpt/">How it works →</a></div>
       </div>
       <div class="card">
         <span class="badge badge-doc">API LIVE TOUR</span>
@@ -173,7 +232,7 @@ footer a:hover{color:var(--text)}
         expansion, exact + semantic answer cache, per-stage traces, RAGAS-style evaluation, Ollama/OpenAI
         providers and a Streamlit chat UI.</p>
         <div class="metric">E5 hybrid <b>Hit@1 = 0.967</b> · MRR = 0.983 · re-rank lifts Hit@1 <b>0.81 → 0.92</b>
-        on the committed 100-pair golden set (11 fixes, 0 regressions) · 183 tests</div>
+        on the committed 100-pair golden set (11 fixes, 0 regressions) · 188 tests</div>
         <div class="chips"><span class="chip">FAISS</span><span class="chip">BM25 from scratch</span><span class="chip">RRF</span><span class="chip">FastAPI</span><span class="chip">Streamlit</span><span class="chip">Prometheus</span></div>
         <div class="links"><a href="https://github.com/Abolfazlrwm/Machine-Learning/tree/main/rag-farsi-assistant">Code →</a>
         <a href="https://abolfazlrwm.github.io/Machine-Learning/rag/evaluation/">Evaluation →</a></div>
@@ -248,6 +307,37 @@ footer a:hover{color:var(--text)}
   </div>
 </section>
 
+<section id="start" style="border-top:1px solid var(--line)">
+  <div class="wrap">
+    <h2>Get started in three commands</h2>
+    <p class="sub">No GPU, no API keys, no model downloads needed for the unit tests — the CI runs
+    network-free by design, and so can you.</p>
+    <div class="steps">
+      <div class="card step">
+        <h3>Clone</h3>
+        <p>The whole portfolio is one repository with a shared Makefile.</p>
+        <div class="codeblock"><code>git clone https://github.com/Abolfazlrwm/Machine-Learning.git
+cd Machine-Learning</code></div>
+      </div>
+      <div class="card step">
+        <h3>Run the tests</h3>
+        <p>Every project's suite in one target — RAG, serving, TinyGPT, recsys, NLP projects.</p>
+        <div class="codeblock"><code>pip install numpy requests pytest pypdf
+make test</code></div>
+      </div>
+      <div class="card step">
+        <h3>Serve it</h3>
+        <p>The FastAPI layer exposes all model families on one contract, with Swagger at <code>/docs</code>.</p>
+        <div class="codeblock"><code>pip install -r serving/requirements.txt
+make api        <span class="c"># http://127.0.0.1:8000/docs</span></code></div>
+      </div>
+    </div>
+    <p style="margin-top:1.4rem;color:var(--muted);font-size:.9rem">Full stack (API + Ollama + Streamlit chat +
+    Prometheus + Grafana): <code>docker compose up</code> — see the
+    <a href="https://abolfazlrwm.github.io/Machine-Learning/deployment/">deployment guide</a>.</p>
+  </div>
+</section>
+
 <section id="architecture" style="border-top:1px solid var(--line)">
   <div class="wrap">
     <h2>How a query flows</h2>
@@ -300,15 +390,111 @@ footer a:hover{color:var(--text)}
   </div>
 </section>
 
+<section id="use-cases" style="border-top:1px solid var(--line)">
+  <div class="wrap">
+    <h2>What you can do with it</h2>
+    <div class="use-grid">
+      <div class="card use"><b>Serve a Persian RAG product</b><p>Point the serving layer at your own corpus,
+      keep the retrieval, guardrails, caching and metrics stack, and deploy with the included Docker
+      Compose or the pre-baked HF Space image.</p></div>
+      <div class="card use"><b>Teach and learn ML internals</b><p>TinyGPT's autograd engine and the
+      from-scratch BM25/ALS implementations are deliberately readable and gradient-check-tested — a
+      worked reference, not a black box.</p></div>
+      <div class="card use"><b>Borrow the engineering discipline</b><p>Network-free CI, contract tests for
+      model artifacts, tag-gated releases with changelog-extracted notes, ADRs: copy the patterns into
+      your own project regardless of stack.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq" style="border-top:1px solid var(--line)">
+  <div class="wrap">
+    <h2>FAQ</h2>
+    <div class="faq">
+      <details open>
+        <summary>Do I need a GPU, API keys or model downloads to run this?</summary>
+        <div class="a">No. The unit suites (320+ tests) run network-free on a deterministic fake embedder and
+        a scripted mock LLM — that's how CI stays fast and reproducible. Real providers (Ollama, OpenAI) are
+        optional: configure them with environment variables, documented in <code>serving/.env.example</code>.</div>
+      </details>
+      <details>
+        <summary>Why is the stock predictor's ROC-AUC only 0.53? Isn't that bad?</summary>
+        <div class="a">Yes — and that's why it's published. Daily stock direction is close to unpredictable;
+        the project's value is the leakage-free walk-forward backtest with transaction costs that proves it
+        honestly, instead of a cherry-picked backtest that "predicts" 0.9 AUC. See the
+        <a href="https://abolfazlrwm.github.io/Machine-Learning/stock/">methodology page</a>.</div>
+      </details>
+      <details>
+        <summary>What exactly is a "fake embedder" and why would you test with one?</summary>
+        <div class="a">A deterministic stand-in that maps text to fixed vectors, so retrieval tests assert
+        structure (ranking, caching, guardrails) without downloading gigabytes of model weights or getting
+        flaky with floating-point drift. The real model's behaviour is pinned separately by contract tests —
+        one of which exists because a real 768-vs-384 dimension drift incident happened and had to become
+        impossible. See <a href="https://abolfazlrwm.github.io/Machine-Learning/adr/">ADR-003</a>.</div>
+      </details>
+      <details>
+        <summary>Is the content Persian-only?</summary>
+        <div class="a">The flagship assistant is Persian-first (normalisation, tokenisation, bilingual query
+        expansion Persian↔English, RTL UI), but the pipeline, docs and API are English-readable, and the
+        guardrails are bilingual by design.</div>
+      </details>
+      <details>
+        <summary>How do I cite this work?</summary>
+        <div class="a">The repository ships a <code>CITATION.cff</code>; GitHub renders it under "Cite this
+        repository". Current version:
+        <a href="https://github.com/Abolfazlrwm/Machine-Learning/releases">see the releases</a>.</div>
+      </details>
+      <details>
+        <summary>Can I use this in my own project?</summary>
+        <div class="a">Yes — MIT license. Attribution appreciated, not required. If you reuse the serving
+        contract or the test strategy, the <a href="https://abolfazlrwm.github.io/Machine-Learning/adr/">ADRs</a>
+        explain the trade-offs you're inheriting.</div>
+      </details>
+    </div>
+  </div>
+</section>
+
+</main>
+
 <footer>
   <div class="wrap">
     <div>Built and shipped as one-person production practice — every number reproducible from committed code and seeds.</div>
-    <div><a href="https://github.com/Abolfazlrwm/Machine-Learning">GitHub</a> ·
-    <a href="https://abolfazlrwm.github.io/Machine-Learning/">Documentation</a> ·
-    <a href="https://github.com/Abolfazlrwm/Machine-Learning/releases">Releases</a> ·
-    <a href="https://github.com/Abolfazlrwm/Machine-Learning/blob/main/LICENSE">MIT</a></div>
+    <div>
+      <a href="https://github.com/Abolfazlrwm/Machine-Learning/releases"><img src="https://img.shields.io/github/v/release/Abolfazlrwm/Machine-Learning?labelColor=1a1b26&style=flat-square" alt="release version" loading="lazy"></a>
+      &nbsp; <a href="https://github.com/Abolfazlrwm/Machine-Learning">GitHub</a> ·
+      <a href="https://abolfazlrwm.github.io/Machine-Learning/">Documentation</a> ·
+      <a href="https://github.com/Abolfazlrwm/Machine-Learning/blob/main/LICENSE">MIT</a>
+    </div>
   </div>
 </footer>
 
+<script>
+(function () {
+  var tabs = [document.getElementById('tab-rag'), document.getElementById('tab-gpt')];
+  var panes = [document.getElementById('frame-rag'), document.getElementById('frame-gpt')];
+  function select(i) {
+    tabs.forEach(function (t, j) {
+      t.setAttribute('aria-selected', j === i ? 'true' : 'false');
+      t.tabIndex = j === i ? 0 : -1;
+    });
+    panes.forEach(function (p, j) {
+      if (j === i) {
+        if (p.dataset.src && !p.src) { p.src = p.dataset.src; } /* lazy-load on first use */
+        p.hidden = false;
+      } else { p.hidden = true; }
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(i); });
+    t.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        var n = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+        select(n); tabs[n].focus();
+      }
+    });
+  });
+})();
+</script>
 </body>
 </html>
