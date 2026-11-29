@@ -136,8 +136,9 @@ class RAGService(BaseLazyService):
                 provider = create_provider(config)
             except Exception:  # noqa: BLE001 - generation is optional
                 provider = None  # extractive fallback keeps the API useful
-            self._pipeline = RAGPipeline(config, llm=provider)
-            self._pipeline.ensure_index()
+            pipeline = RAGPipeline(config, llm=provider)
+            pipeline.ensure_index()
+            self._pipeline = pipeline
         except ImportError as exc:
             # Heavy backend missing (e.g. sentence-transformers not installed)
             # -> the clean-degradation contract is a 503, not a stack trace.
@@ -150,6 +151,7 @@ class RAGService(BaseLazyService):
     def ask(self, question: str, top_k: int | None = None) -> dict:
         """Return {question, answer, sources, retrieval_mode} — raises on failure."""
         self.ensure_ready()
+        assert self._pipeline is not None  # guaranteed by ensure_ready()
         try:
             result = self._pipeline.answer(question, top_k=top_k)
         except ServiceUnavailable:
@@ -179,6 +181,7 @@ class RAGService(BaseLazyService):
         events are JSON-serialisable all the way to the wire.
         """
         self.ensure_ready()
+        assert self._pipeline is not None  # guaranteed by ensure_ready()
         try:
             for event in self._pipeline.answer_stream(question, top_k=top_k):
                 if event["type"] == "sources":
@@ -254,6 +257,7 @@ class SmsService(BaseLazyService):
 
     def classify(self, text: str) -> dict:
         self.ensure_ready()
+        assert self._model is not None  # guaranteed by ensure_ready()
         cleaned = self._clean_text(text)
         proba = float(self._model.predict_proba([cleaned])[0][1])
         return {
