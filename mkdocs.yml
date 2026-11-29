@@ -65,6 +65,7 @@ nav:
       - Observability: serving/observability.md
   - Deployment: deployment.md
   - Engineering decisions: adr.md
+  - FAQ: faq.md
   - Stock ML: stock.md
   - AI text detector: ai-text-detector.md
   - SMS spam (NLP baseline): sms-spam.md
