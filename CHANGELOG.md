@@ -4,6 +4,35 @@ All notable changes to this portfolio are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versioning follows SemVer on the repository-level tags (`v*`).
 
+## [Unreleased]
+
+### Added — product engineering pass
+- **Landing page v2** (`landing/`): the two HF Spaces are now embedded in the
+  page behind accessible tabs (ARIA roles, arrow-key navigation, lazy-loaded
+  iframes with standalone links as fallback), plus a three-command "Get
+  started" section, use-case cards and a six-question FAQ; accessibility pass
+  (skip link, `:focus-visible` styles, `prefers-reduced-motion` support).
+- **FAQ page** in the documentation (`docs/faq.md`, wired into the site nav).
+- **`serving/.env.example`**: every supported environment variable documented
+  with its default and security meaning (API key, CORS origins, log level,
+  RAG tuning knobs, provider settings) — no real secrets, shapes only.
+- **SBOM release assets**: tag-gated releases now attach CycloneDX SBOMs for
+  the RAG assistant and the serving API requirements next to the release notes.
+
+### Fixed — accuracy & type safety
+- **README Testing block repaired**: the RAG line had accumulated a corrupted
+  duplication from earlier edits (three command variants glued together);
+  rebuilt as the single correct command, and the per-project test counts are
+  synced with verified values (RAG suite = 188 passing locally and in CI).
+- **Serving layer is mypy-clean**: explicit `None`-guards narrow the optional
+  service handles after `ensure_ready()` (runtime behaviour unchanged, 40
+  serving tests still green), enforced by a new **type-check job** in the
+  Tests workflow.
+
+### Maintenance
+- Dependabot PRs merged after green CI: numpy, pydantic, nltk, gradio and
+  faiss-cpu minimum-version bumps, plus `actions/upload-artifact` v4 → v7.
+
 ## [2.12.0] — 2026-11-23
 
 ### Added — portfolio front door
