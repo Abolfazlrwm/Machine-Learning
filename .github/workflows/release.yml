@@ -70,3 +70,20 @@ jobs:
             --title "$TAG" \
             --notes-file release_notes.md \
             --verify-tag
+
+      - name: Generate CycloneDX SBOMs (declared dependencies)
+        # Version ranges in requirements files are documented as-is — the SBOM
+        # captures what the release DECLARES; pip-audit guards what is installed.
+        run: |
+          pip install cyclonedx-bom
+          TAG="${GITHUB_REF_NAME}"
+          cyclonedx-py requirements rag-farsi-assistant/requirements.txt \
+            --of json --no-validate -o "sbom-rag-assistant-${TAG}-cyclonedx.json"
+          cyclonedx-py requirements serving/requirements.txt \
+            --of json --no-validate -o "sbom-serving-api-${TAG}-cyclonedx.json"
+
+      - name: Attach the SBOMs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" sbom-*.json --clobber
