@@ -4,7 +4,7 @@ All notable changes to this portfolio are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versioning follows SemVer on the repository-level tags (`v*`).
 
-## [Unreleased]
+## [2.13.0] — 2026-12-01
 
 ### Added — product engineering pass
 - **Landing page v2** (`landing/`): the two HF Spaces are now embedded in the
@@ -20,6 +20,12 @@ and versioning follows SemVer on the repository-level tags (`v*`).
   the RAG assistant and the serving API requirements next to the release notes.
 
 ### Fixed — accuracy & type safety
+- **Landing live-demo embeds repaired**: framing the `huggingface.co/spaces`
+  page is blocked for external sites, so the embeds now target the documented
+  direct Space runtime hosts (`<owner>-<space>.hf.space/?embed=true`) behind a
+  wake-up state that checks the public Spaces API and swaps the iframe in the
+  moment a free-tier Space finishes cold-starting (auto-retry every 20 s,
+  manual "Check again", standalone links as fallback).
 - **README Testing block repaired**: the RAG line had accumulated a corrupted
   duplication from earlier edits (three command variants glued together);
   rebuilt as the single correct command, and the per-project test counts are
