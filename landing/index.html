@@ -77,6 +77,13 @@ h2{font-size:clamp(1.4rem,4.5vw,2rem);letter-spacing:-.01em;margin-bottom:.4rem}
 .frame-box{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--panel2)}
 .frame-box iframe{display:block;width:100%;height:min(68vh,680px);border:0;background:#0f1014}
 .frame-note{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;color:var(--muted);font-size:.85rem;margin-top:.8rem}
+.frame-box .demo-pane{min-height:min(68vh,680px);display:flex;flex-direction:column;justify-content:center}
+.frame-box .demo-pane[hidden]{display:none}
+.frame-box .wake{padding:3rem 1.5rem;text-align:center;color:var(--muted);font-size:.92rem;line-height:1.7}
+.frame-box .wake b{color:var(--text);display:block;margin-bottom:.45rem;font-size:1.02rem}
+.frame-box .wake a{text-decoration:underline}
+.frame-box .wake .wake-status{display:block;margin-top:.9rem;font-size:.8rem;opacity:.75}
+.frame-box .wake button{margin-top:1rem}
 /* project cards */
 .proj-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.1rem}
 .proj h3{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}
@@ -172,16 +179,36 @@ footer img{vertical-align:middle}
     <p class="sub">The two flagship models run as public Hugging Face Spaces, embedded below — no signup,
     nothing to install. First load can take a minute: free-tier Spaces sleep and cold-start on demand.</p>
     <div class="tabbar" role="tablist" aria-label="Live demos">
-      <button class="tab" id="tab-rag" role="tab" aria-selected="true" aria-controls="frame-rag">Persian RAG assistant</button>
-      <button class="tab" id="tab-gpt" role="tab" aria-selected="false" aria-controls="frame-gpt" tabindex="-1">GPT in your browser</button>
+      <button class="tab" id="tab-rag" role="tab" aria-selected="true" aria-controls="pane-rag">Persian RAG assistant</button>
+      <button class="tab" id="tab-gpt" role="tab" aria-selected="false" aria-controls="pane-gpt" tabindex="-1">GPT in your browser</button>
     </div>
     <div class="frame-box">
-      <iframe id="frame-rag" role="tabpanel" aria-labelledby="tab-rag" title="Live demo: Persian RAG assistant"
-        src="https://huggingface.co/spaces/Abol0pati/farsi-rag-assistant?embed=true"
-        loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-      <iframe id="frame-gpt" role="tabpanel" aria-labelledby="tab-gpt" title="Live demo: GPT trained from scratch, running in the browser"
-        data-src="https://huggingface.co/spaces/Abol0pati/tiny-gpt-fa?embed=true" hidden
-        loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <div class="demo-pane" id="pane-rag" role="tabpanel" aria-labelledby="tab-rag">
+        <iframe id="frame-rag" title="Live demo: Persian RAG assistant" loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
+        <div class="wake" id="wake-rag">
+          <b>Preparing the live demo…</b>
+          <p>Free Hugging Face Spaces sleep and restart on demand — usually ready in a minute.
+          If this takes long, <a href="https://huggingface.co/spaces/Abol0pati/farsi-rag-assistant"
+          target="_blank" rel="noopener">open the Space's page to wake it up</a>; the embed switches
+          on automatically as soon as the Space is running.</p>
+          <span class="wake-status" id="wake-rag-status">checking the Space…</span>
+          <button class="tab" id="retry-rag" type="button">Check again</button>
+        </div>
+      </div>
+      <div class="demo-pane" id="pane-gpt" role="tabpanel" aria-labelledby="tab-gpt" hidden>
+        <iframe id="frame-gpt" title="Live demo: GPT trained from scratch, running in the browser" loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
+        <div class="wake" id="wake-gpt" hidden>
+          <b>Preparing the live demo…</b>
+          <p>Free Hugging Face Spaces sleep and restart on demand — usually ready in a minute.
+          If this takes long, <a href="https://huggingface.co/spaces/Abol0pati/tiny-gpt-fa"
+          target="_blank" rel="noopener">open the Space's page to wake it up</a>; the embed switches
+          on automatically as soon as the Space is running.</p>
+          <span class="wake-status" id="wake-gpt-status">checking the Space…</span>
+          <button class="tab" id="retry-gpt" type="button">Check again</button>
+        </div>
+      </div>
     </div>
     <div class="frame-note">
       <span>If the embed is slow or blocked, open the Space directly:</span>
@@ -470,30 +497,97 @@ make api        <span class="c"># http://127.0.0.1:8000/docs</span></code></div>
 
 <script>
 (function () {
-  var tabs = [document.getElementById('tab-rag'), document.getElementById('tab-gpt')];
-  var panes = [document.getElementById('frame-rag'), document.getElementById('frame-gpt')];
-  function select(i) {
-    tabs.forEach(function (t, j) {
-      t.setAttribute('aria-selected', j === i ? 'true' : 'false');
-      t.tabIndex = j === i ? 0 : -1;
-    });
-    panes.forEach(function (p, j) {
-      if (j === i) {
-        if (p.dataset.src && !p.src) { p.src = p.dataset.src; } /* lazy-load on first use */
-        p.hidden = false;
-      } else { p.hidden = true; }
+  /* Embedding the huggingface.co/spaces page is frame-blocked; the documented
+     way for third-party sites is the Space's direct runtime host
+     (https://<owner>-<space>.hf.space/?embed=true). Free-tier Spaces sleep,
+     so the runtime host only exists once the Space is RUNNING — check the
+     public Spaces API first, show a wake-up state until then, and swap the
+     iframe in (and keep polling) the moment it is live. */
+  var DEMOS = {
+    rag: {
+      api: 'https://huggingface.co/api/spaces/Abol0pati/farsi-rag-assistant',
+      app: 'https://abol0pati-farsi-rag-assistant.hf.space/?embed=true',
+      tab: document.getElementById('tab-rag'),
+      pane: document.getElementById('pane-rag'),
+      frame: document.getElementById('frame-rag'),
+      wake: document.getElementById('wake-rag'),
+      status: document.getElementById('wake-rag-status'),
+      retry: document.getElementById('retry-rag')
+    },
+    gpt: {
+      api: 'https://huggingface.co/api/spaces/Abol0pati/tiny-gpt-fa',
+      app: 'https://abol0pati-tiny-gpt-fa.hf.space/?embed=true',
+      tab: document.getElementById('tab-gpt'),
+      pane: document.getElementById('pane-gpt'),
+      frame: document.getElementById('frame-gpt'),
+      wake: document.getElementById('wake-gpt'),
+      status: document.getElementById('wake-gpt-status'),
+      retry: document.getElementById('retry-gpt')
+    }
+  };
+  var order = ['rag', 'gpt'];
+  var live = {};     /* iframe already pointed at a RUNNING app */
+  var started = {};  /* wake/poll flow engaged */
+
+  function show(key) {
+    order.forEach(function (k) {
+      DEMOS[k].tab.setAttribute('aria-selected', k === key ? 'true' : 'false');
+      DEMOS[k].tab.tabIndex = k === key ? 0 : -1;
+      DEMOS[k].pane.hidden = k !== key;
     });
   }
-  tabs.forEach(function (t, i) {
-    t.addEventListener('click', function () { select(i); });
-    t.addEventListener('keydown', function (e) {
+
+  function showWake(key, why) {
+    DEMOS[key].frame.hidden = true;
+    DEMOS[key].wake.hidden = false;
+    DEMOS[key].status.textContent = why + ' · auto-retrying every 20 s';
+  }
+
+  function check(key) {
+    var d = DEMOS[key];
+    d.status.textContent = 'checking the Space…';
+    fetch(d.api, { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (meta) {
+        var stage = ((meta || {}).runtime || {}).stage;
+        if (stage === 'RUNNING') {
+          d.frame.src = d.app;
+          d.frame.hidden = false;
+          d.wake.hidden = true;
+          live[key] = true;
+        } else {
+          showWake(key, stage === 'SLEEPING'
+            ? 'the Space is asleep — it restarts on its page visit'
+            : 'Space status: ' + String(stage || 'unknown').toLowerCase());
+        }
+      })
+      .catch(function () { showWake(key, 'the Space API is unreachable from this network right now'); });
+  }
+
+  function start(key) {
+    if (live[key] || started[key]) return;
+    started[key] = true;
+    check(key);
+    var timer = setInterval(function () {
+      if (live[key]) { clearInterval(timer); return; }
+      check(key);
+    }, 20000);
+  }
+
+  order.forEach(function (k) {
+    var d = DEMOS[k];
+    d.tab.addEventListener('click', function () { show(k); start(k); });
+    d.tab.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
-        var n = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
-        select(n); tabs[n].focus();
+        var next = order[(order.indexOf(k) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
+        show(next); start(next); DEMOS[next].tab.focus();
       }
     });
+    d.retry.addEventListener('click', function () { check(k); });
   });
+
+  start('rag'); /* the initially selected tab */
 })();
 </script>
 </body>
