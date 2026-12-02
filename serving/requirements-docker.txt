@@ -1,6 +1,6 @@
 # Full serving image: real embeddings + all three model families usable.
 -r requirements.txt
-sentence-transformers>=2.2.2
+sentence-transformers>=6.3.0
 faiss-cpu>=1.16.0
 requests>=2.31.0
 pandas>=3.1.1
