@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>404 — Machine Learning Portfolio</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1b26'/%3E%3Cpath d='M7 22 12 10l5 12M12 17h6M22 10v12' stroke='%237aa2f7' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0f1014; --panel:#161720; --panel2:#1a1b26; --line:#262a3b;
+  --text:#e6e8f0; --muted:#9aa1b5; --accent:#7aa2f7;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text); min-height:100vh;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex; align-items:center; justify-content:center; padding:1.5rem;
+}
+.card{
+  max-width:34rem; width:100%; text-align:center;
+  background:var(--panel); border:1px solid var(--line); border-radius:14px;
+  padding:clamp(2rem,6vw,3.5rem) clamp(1.25rem,5vw,3rem);
+}
+.code{
+  font-size:clamp(4rem,14vw,6.5rem); font-weight:800; letter-spacing:.06em;
+  color:var(--accent); line-height:1;
+}
+h1{font-size:clamp(1.15rem,4vw,1.5rem); margin:1rem 0 .6rem}
+p{color:var(--muted); font-size:.95rem; line-height:1.7}
+.links{display:flex; flex-wrap:wrap; gap:.6rem; justify-content:center; margin-top:1.6rem}
+.links a{
+  color:var(--text); text-decoration:none; font-size:.9rem;
+  background:var(--panel2); border:1px solid var(--line); border-radius:999px;
+  padding:.55rem 1.1rem; transition:border-color .15s, color .15s;
+}
+.links a:hover{border-color:var(--accent); color:var(--accent)}
+.hint{margin-top:1.4rem; font-size:.8rem}
+.hint a{color:var(--muted); text-decoration:underline}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="code">404</div>
+  <h1>This page doesn't exist</h1>
+  <p>The URL you followed isn't part of the portfolio. Nothing is broken on
+  your side — the page may have moved or never existed.</p>
+  <nav class="links">
+    <a href="/">← Back home</a>
+    <a href="/#try">Live demos</a>
+    <a href="https://abolfazlrwm.github.io/Machine-Learning/">Docs</a>
+    <a href="https://github.com/Abolfazlrwm/Machine-Learning">GitHub</a>
+  </nav>
+  <p class="hint">Looking for something specific? The
+  <a href="https://abolfazlrwm.github.io/Machine-Learning/faq/">FAQ</a> covers
+  the most common questions.</p>
+</main>
+</body>
+</html>

@@ -77,6 +77,14 @@ def create_app(
             "portfolio. Services whose local artifacts are missing answer "
             "`503` with a machine-readable error code and a fix-it hint."
         ),
+        contact={
+            "name": "Abolfazl Ranjbaran",
+            "url": "https://github.com/Abolfazlrwm/Machine-Learning",
+        },
+        license_info={
+            "name": "MIT",
+            "url": "https://github.com/Abolfazlrwm/Machine-Learning/blob/main/LICENSE",
+        },
     )
     app.state.registry = registry
     app.state.metrics = metrics_reg
@@ -147,6 +155,15 @@ def create_app(
         return JSONResponse(status_code=exc.status_code, content=body)
 
     # ---- routes ---------------------------------------------------------
+    # RFC 9116 security.txt: one CRLF-terminated record pointing at the
+    # private reporting channel (GitHub security advisories), surfaced where
+    # scanners expect it.
+    security_txt_body = "\r\n".join([
+        "Contact: https://github.com/Abolfazlrwm/Machine-Learning/security/advisories/new",
+        "Expires: 2027-06-30T00:00:00.000Z",
+        "Preferred-Languages: en, fa",
+        "Policy: https://github.com/Abolfazlrwm/Machine-Learning/blob/main/SECURITY.md",
+    ]) + "\r\n"
     guard = [Depends(_verify_api_key(api_key))] if api_key else None
     app.include_router(rag.router, prefix="/v1", dependencies=guard)
     app.include_router(sms.router, prefix="/v1", dependencies=guard)
@@ -182,6 +199,11 @@ def create_app(
             services=services,  # type: ignore[arg-type]
             uptime_seconds=round(time.monotonic() - app.state.started_at, 3),
         )
+
+    @app.get("/.well-known/security.txt", include_in_schema=False)
+    async def security_txt() -> Response:
+        """RFC 9116 security.txt — the private reporting channel, surfaced."""
+        return Response(content=security_txt_body, media_type="text/plain; charset=utf-8")
 
     return app
 

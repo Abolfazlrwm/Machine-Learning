@@ -1,0 +1,5 @@
+Contact: https://github.com/Abolfazlrwm/Machine-Learning/security/advisories/new
+Expires: 2027-06-30T00:00:00.000Z
+Preferred-Languages: en, fa
+Policy: https://github.com/Abolfazlrwm/Machine-Learning/blob/main/SECURITY.md
+Canonical: https://abolfazlrwm-ml-portfolio.vercel.app/.well-known/security.txt

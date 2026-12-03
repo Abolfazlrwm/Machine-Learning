@@ -17,6 +17,18 @@ and versioning follows SemVer on the repository-level tags (`v*`).
   a Twitter `summary_large_image` card — shared links now render a real
   preview card.
 
+### Added — professional completeness pass
+- **Model cards** for the two flagship systems (`rag-farsi-assistant/MODEL_CARD.md`,
+  `tiny-gpt-from-scratch/MODEL_CARD.md`): intended use, out-of-scope, the honest
+  eval numbers with their exact set sizes, documented limitations & bias, and
+  reproduce commands.
+- **RFC 9116 security.txt**: served by the API at `/.well-known/security.txt`
+  (unit-tested) and shipped with the landing page — the private reporting
+  channel surfaces where scanners expect it.
+- **OpenAPI contact + license metadata** on the FastAPI app — `/docs` now names
+  the author and the MIT license.
+- **Landing 404 page** (palette-consistent, responsive) and `robots.txt`.
+
 ## [2.13.0] — 2026-12-01
 
 ### Added — product engineering pass
