@@ -4,6 +4,19 @@ All notable changes to this portfolio are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versioning follows SemVer on the repository-level tags (`v*`).
 
+## [Unreleased]
+
+### Added — governance & supply-chain pass
+- **Verifiable release artifacts**: releases now also attach a
+  `SHA256SUMS-<tag>.txt` manifest over the published SBOM bytes — download the
+  assets and run `sha256sum -c SHA256SUMS-<tag>.txt` to verify them. The
+  manifest was retroactively attached to v2.13.0 over the exact published
+  bytes.
+- **Landing social layer**: Open Graph image (1280×640 social preview),
+  `og:url` / `og:type` / `og:site_name` / `og:image:alt`, a canonical link and
+  a Twitter `summary_large_image` card — shared links now render a real
+  preview card.
+
 ## [2.13.0] — 2026-12-01
 
 ### Added — product engineering pass

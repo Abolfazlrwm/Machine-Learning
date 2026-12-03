@@ -82,8 +82,12 @@ jobs:
           cyclonedx-py requirements serving/requirements.txt \
             --of json --no-validate -o "sbom-serving-api-${TAG}-cyclonedx.json"
 
-      - name: Attach the SBOMs to the release
+      - name: Attach the SBOMs and their SHA256 manifest to the release
+        # The manifest lets anyone verify the published SBOM bytes: download
+        # the assets and run `sha256sum -c SHA256SUMS-<tag>.txt`.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release upload "$TAG" sbom-*.json --clobber
+        run: |
+          sha256sum sbom-*.json > "SHA256SUMS-${TAG}.txt"
+          gh release upload "$TAG" sbom-*.json "SHA256SUMS-${TAG}.txt" --clobber
