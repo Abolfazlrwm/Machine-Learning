@@ -1,7 +1,7 @@
 # Machine-Learning Portfolio
 
-A resume-grade machine-learning portfolio built in the open: three real
-projects, one repository, with the engineering discipline most repos skip —
+A multi-project machine-learning portfolio built in the open, with the
+engineering discipline most repos skip —
 **hybrid retrieval with honest evaluation, a production-shaped serving
 layer, observability, safety guardrails and reproducible CI**.
 
