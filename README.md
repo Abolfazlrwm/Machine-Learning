@@ -56,7 +56,7 @@ subscription** for Docker/Gradio Spaces on free cpu-basic hardware
 | Project | Domain | Key techniques | Headline result |
 |---|---|---|---|
 | [`tiny-gpt-from-scratch`](tiny-gpt-from-scratch/) | Deep learning from scratch | **Reverse-mode autograd engine + decoder-only transformer + Adam, all raw NumPy** — no PyTorch/JAX; every primitive verified against numerical gradients; Persian char-level training | 249k params, 65 s CPU training (loss 4.89 → 1.22) · grad-check errors ~1e-10 · 32 tests |
-| [`rag-farsi-assistant`](rag-farsi-assistant/) | LLM / Retrieval (RAG) | Persian RAG: E5 embeddings + FAISS **fused with a from-scratch BM25 via RRF**, bilingual query expansion (Persian <-> English), exact + semantic (paraphrase-aware) answer cache, per-stage traces + **Prometheus metrics**, switchable dense/sparse/hybrid modes, **PDF ingestion** (.txt/.md/.pdf), re-rank stage (offline lexical / neural cross-encoder), **bilingual prompt-injection guardrails**, RAGAS-style eval suite, Ollama/OpenAI providers, Streamlit chat | **100-pair golden set**: re-rank lifts hybrid Hit@1 0.81 → 0.92 (11 fixes, 0 regressions) · E5 hybrid Hit@1 = 0.967 · 188 tests |
+| [`rag-farsi-assistant`](rag-farsi-assistant/) | LLM / Retrieval (RAG) | Persian RAG: E5 embeddings + FAISS **fused with a from-scratch BM25 via RRF**, bilingual query expansion (Persian <-> English), exact + semantic (paraphrase-aware) answer cache, per-stage traces + **Prometheus metrics**, switchable dense/sparse/hybrid modes, **PDF ingestion** (.txt/.md/.pdf), re-rank stage (offline lexical / neural cross-encoder), **bilingual prompt-injection guardrails**, RAGAS-style eval suite, Ollama/OpenAI providers, Streamlit chat | **100-pair deterministic CI set**: re-rank lifts fake-backend hybrid Hit@1 0.81 → 0.92 (11 fixes, 0 regressions) · separate 30-pair real-E5 evaluation: Hit@1 0.9667 / MRR 0.9833 · 188 tests |
 | [`ai-text-detector`](ai-text-detector/) | NLP classification | TF-IDF + stylometric features (sentence length variation, punctuation habits), Linear SVM vs NB vs LR | Accuracy 0.897 · F1 0.899 · ROC-AUC 0.964 |
 | [`recommender-system`](recommender-system/) | RecSys | User-based & item-based CF **and matrix factorization (ALS + truncated SVD) all from scratch** on MovieLens | Item-CF RMSE 0.875 · ALS 0.914 · 25 tests |
 | [`stock-movement-ml`](stock-movement-ml/) | Finance / time series | 20 technical indicators, walk-forward validation, leakage-free backtest with costs, Plotly dashboard | OOS ROC-AUC 0.53 (Random Forest), +25.45% on 696 out-of-sample days |
@@ -88,9 +88,9 @@ flowchart LR
   tokenisation)**, optional cross-encoder re-ranking, strict Persian prompts
   that force citation and "I don't know" behaviour, and a provider layer that
   swaps **Ollama (local, free) ⇄ any OpenAI-compatible API** with one line.
-  Evaluated like production: a 30-pair golden set, dense-vs-sparse-vs-hybrid
-  comparison and a deterministic RAGAS-style generation suite — hybrid
-  retrieval wins with Hit@1 0.967 / MRR 0.983. Queries pass through a
+  Evaluated like production: a 100-pair golden set, dense-vs-sparse-vs-hybrid
+  comparison and a deterministic RAGAS-style generation suite. The separate
+  real-E5 evaluation on the earlier 30-pair set records Hit@1 0.9667 / MRR 0.9833. Queries pass through a
   bilingual understanding layer (script-mix profiling + cross-language
   synonym expansion feeding BM25 only — the evaluated E5 behaviour is
   untouched), answers are memoised in a TTL+LRU cache, and every stage
