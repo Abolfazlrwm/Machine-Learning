@@ -15,7 +15,7 @@ Designed as a clean, dependency-light reference implementation:
   or switch to **any OpenAI-compatible API** (OpenAI / OpenRouter / Groq) with
   one environment variable,
 - **RAGAS-style evaluation suite**: context precision/recall, faithfulness and
-  answer relevancy over a 30-pair golden set — deterministic, no judge LLM needed,
+  answer relevancy over the current 100-pair golden set — deterministic, no judge LLM needed,
 - **Streamlit chat UI** with source panels, plus a CLI and an evaluation script,
 - a **"fake" hashing embedder** so the whole pipeline runs without model
   downloads — used by the test suite and CI.
