@@ -48,8 +48,11 @@ jobs:
           docker run --rm --entrypoint python ml-portfolio-api:ci -c "
           import faiss, nltk, sentence_transformers, sklearn, torch
           assert torch.version.cuda is None, 'expected the CPU-only torch build'
-          for c in ('stopwords', 'wordnet.zip'):
+          # runs as the image's non-root user: corpora must be readable by it
+          for c in ('stopwords', 'wordnet'):
               nltk.data.find('corpora/' + c)
+          from nltk.corpus import stopwords, wordnet
+          assert stopwords.words('english') and wordnet.synsets('dog')
           print('torch', torch.__version__, '| sklearn', sklearn.__version__, '| ok')
           "
           docker image inspect ml-portfolio-api:ci --format 'image size: {{.Size}} bytes'

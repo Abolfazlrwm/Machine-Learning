@@ -22,11 +22,13 @@ COPY serving/requirements.txt serving/requirements-docker.txt ./
 # NLTK corpora go inside the venv prefix (on NLTK's default search path):
 # the SMS service refuses to serve without them instead of silently
 # skipping the stop-word/lemmatiser steps the model was trained with.
+# --extract: archives are written mode 0600 for the installing account (root
+# here); the extracted corpora stay readable by the non-root runtime user.
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
  && /opt/venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch \
  && /opt/venv/bin/pip install -r requirements-docker.txt \
- && /opt/venv/bin/python -m nltk.downloader -q -e -d /opt/venv/nltk_data stopwords wordnet
+ && /opt/venv/bin/python -m nltk.downloader -q -e --extract -d /opt/venv/nltk_data stopwords wordnet
 
 ########################################################################
 # Runtime — slim image, non-root, one command to serve everything
