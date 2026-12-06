@@ -6,6 +6,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+# Market symbols as the stock pipeline writes them into artifact file names:
+# letters, digits and the separators real symbols use (BRK-B, BRK.B, ^GSPC,
+# EURUSD=X). Path separators, ".." prefixes and glob metacharacters can never
+# match, so a ticker cannot steer file lookups outside the artifact folders.
+TICKER_PATTERN = r"^[A-Za-z0-9^][A-Za-z0-9.=^-]{0,9}$"
+
 
 # --------------------------------------------------------------------- RAG
 class AskRequest(BaseModel):
