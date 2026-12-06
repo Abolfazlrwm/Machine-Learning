@@ -126,6 +126,13 @@ class FakeSMS:
             "model_version": "fake-tfidf-logreg",
         }
 
+    def classify_batch(self, texts: list[str]) -> dict:
+        results = [self.classify(text) for text in texts]
+        return {
+            "results": [{k: r[k] for k in ("label", "probability_spam")} for r in results],
+            "model_version": "fake-tfidf-logreg",
+        }
+
 
 class FakeStock:
     name = "stock"

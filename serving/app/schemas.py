@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -82,6 +82,30 @@ class SmsResponse(BaseModel):
     took_ms: int
 
 
+MAX_SMS_BATCH = 100
+
+
+class SmsBatchRequest(BaseModel):
+    """Up to 100 messages classified in one call (one vectorised model pass)."""
+
+    texts: list[Annotated[str, Field(min_length=1, max_length=2000)]] = Field(
+        min_length=1,
+        max_length=MAX_SMS_BATCH,
+        examples=[["WIN a free prize now!", "See you at lunch tomorrow?"]],
+    )
+
+
+class SmsBatchItem(BaseModel):
+    label: Literal["spam", "ham"]
+    probability_spam: float = Field(ge=0.0, le=1.0)
+
+
+class SmsBatchResponse(BaseModel):
+    results: list[SmsBatchItem] = Field(description="One result per input text, same order.")
+    model_version: str
+    took_ms: int
+
+
 # ------------------------------------------------------------------- stock
 class StockSignalResponse(BaseModel):
     ticker: str
@@ -98,3 +122,13 @@ class HealthResponse(BaseModel):
     version: str
     services: dict[str, Literal["available", "unavailable"]]
     uptime_seconds: float
+
+
+class LivenessResponse(BaseModel):
+    status: Literal["alive"]
+
+
+class ReadinessResponse(BaseModel):
+    status: Literal["ready", "not_ready"]
+    services: dict[str, Literal["available", "unavailable"]]
+    required: list[str] = Field(description='Services that must be available, or ["any"].')

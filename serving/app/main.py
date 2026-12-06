@@ -17,8 +17,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import __version__
 from .exceptions import APIError
 from .metrics import metrics as default_metrics
+from .middleware import BodySizeLimitMiddleware
+from .ratelimit import RateLimit, TokenBucketLimiter, client_key, retry_after_header
 from .routers import rag, sms, stock
-from .schemas import HealthResponse
+from .schemas import HealthResponse, LivenessResponse, ReadinessResponse
 from .services import ServiceRegistry
 
 logger = logging.getLogger("serving")
@@ -49,6 +51,66 @@ _HTTP_ERROR_CODES = {
 
 def _error_body(code: str, message: str, **extra) -> dict:
     return {"error": {"code": code, "message": message, **extra}}
+
+
+SERVICE_NAMES = ("rag", "sms", "stock")
+DEFAULT_MAX_BODY_BYTES = 1024 * 1024  # fits a 100-message SMS batch of max-length texts
+# Defensive headers on every response. No CSP here: /docs renders Swagger
+# UI from a CDN; the JSON API itself is never rendered by browsers.
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        raise ValueError(f"{name}={raw!r} must be an integer") from None
+
+
+def _parse_services(raw: str | None) -> frozenset[str]:
+    """``"rag, sms"`` -> {"rag", "sms"}; empty -> empty set (= any service)."""
+    names = frozenset(s.strip().lower() for s in (raw or "").split(",") if s.strip())
+    unknown = names - set(SERVICE_NAMES)
+    if unknown:
+        raise ValueError(f"unknown service(s) {sorted(unknown)}; choose from {list(SERVICE_NAMES)}")
+    return names
+
+
+def _rate_limit_dependency(limiter: TokenBucketLimiter, keyed_by_api_key: bool, metrics_reg):
+    """Router dependency spending one token per request (429 when empty).
+
+    The API key identifies the bucket only when auth is enabled (the guard
+    has already validated it); otherwise a client could rotate made-up keys
+    to get a fresh bucket per request, so the client IP is used.
+    """
+
+    async def enforce(request: Request, x_api_key: str | None = Header(default=None)) -> None:
+        host = request.client.host if request.client else None
+        key = client_key(x_api_key if keyed_by_api_key else None, host)
+        allowed, retry_after = limiter.acquire(key)
+        if allowed:
+            return
+        if metrics_reg is not None:
+            metrics_reg.inc("rate_limited_requests", path=_route_template(request))
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "RATE_LIMITED",
+                "message": f"rate limit exceeded: {limiter.rate.limit} requests per "
+                           f"{limiter.rate.period_seconds:g} s",
+                "hint": "wait for the Retry-After delay before retrying",
+            },
+            headers={"Retry-After": retry_after_header(retry_after)},
+        )
+
+    return enforce
 
 
 def _request_id(request: Request) -> str:
@@ -112,11 +174,37 @@ def create_app(
     *,
     api_key: str | None = None,
     metrics=None,
+    rate_limit: str | None = None,
+    max_body_bytes: int | None = None,
+    required_services: str | None = None,
+    rate_limit_clock=None,
 ) -> FastAPI:
-    """Build the app. ``registry``/``api_key``/``metrics`` are injectable."""
+    """Build the app. Every argument is injectable; ``None`` reads the env.
+
+    * ``SERVING_API_KEY``            — require ``X-API-Key`` on /v1 model routes
+    * ``SERVING_RATE_LIMIT``         — e.g. ``60/minute`` per client (off by default)
+    * ``SERVING_MAX_BODY_BYTES``     — request body cap, default 1 MiB (0 = off)
+    * ``SERVING_REQUIRED_SERVICES``  — services /v1/health/ready requires
+      (comma list; default: at least one available)
+
+    Invalid values raise ``ValueError`` at startup instead of misbehaving later.
+    """
     registry = registry or ServiceRegistry()
     api_key = api_key if api_key is not None else os.environ.get("SERVING_API_KEY") or None
     metrics_reg = metrics if metrics is not None else default_metrics
+    rate_spec = rate_limit if rate_limit is not None else os.environ.get("SERVING_RATE_LIMIT", "")
+    limiter = (
+        TokenBucketLimiter(RateLimit.parse(rate_spec), **({"clock": rate_limit_clock} if rate_limit_clock else {}))
+        if rate_spec.strip() else None
+    )
+    body_cap = (
+        max_body_bytes if max_body_bytes is not None
+        else _env_int("SERVING_MAX_BODY_BYTES", DEFAULT_MAX_BODY_BYTES)
+    )
+    required = _parse_services(
+        required_services if required_services is not None
+        else os.environ.get("SERVING_REQUIRED_SERVICES")
+    )
 
     app = FastAPI(
         title="ML Portfolio API",
@@ -149,6 +237,9 @@ def create_app(
     cors_origins = [
         o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()
     ]
+    # Order (outermost first): observe_request -> CORS -> body limit -> app,
+    # so 413s still carry CORS headers, a request id and a metrics sample.
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=body_cap)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
@@ -182,6 +273,11 @@ def create_app(
         took_ms = (time.perf_counter() - started) * 1000
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Process-Time-Ms"] = f"{took_ms:.1f}"
+        for name, value in _SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        if request.url.path.startswith("/v1/"):
+            # model answers are per-request: never let a shared cache keep them
+            response.headers.setdefault("Cache-Control", "no-store")
         # Route template ("/v1/rag/ask") keeps label cardinality bounded;
         # unmatched paths and unknown methods map to fixed sentinels.
         route = _route_template(request)
@@ -263,10 +359,14 @@ def create_app(
         "Preferred-Languages: en, fa",
         "Policy: https://github.com/Abolfazlrwm/Machine-Learning/blob/main/SECURITY.md",
     ]) + "\r\n"
-    guard = [Depends(_verify_api_key(api_key))] if api_key else None
-    app.include_router(rag.router, prefix="/v1", dependencies=guard)
-    app.include_router(sms.router, prefix="/v1", dependencies=guard)
-    app.include_router(stock.router, prefix="/v1", dependencies=guard)
+    # Auth runs first: unauthenticated callers never spend a tenant's quota.
+    guard = [Depends(_verify_api_key(api_key))] if api_key else []
+    if limiter is not None:
+        guard.append(Depends(_rate_limit_dependency(limiter, bool(api_key), metrics_reg)))
+    app.include_router(rag.router, prefix="/v1", dependencies=guard or None)
+    app.include_router(sms.router, prefix="/v1", dependencies=guard or None)
+    app.include_router(stock.router, prefix="/v1", dependencies=guard or None)
+    app.state.rate_limiter = limiter
 
     @app.get("/", tags=["meta"])
     async def root() -> dict:
@@ -276,8 +376,9 @@ def create_app(
             "docs": "/docs",
             "health": "/v1/health",
             "endpoints": [
-                "/v1/rag/ask", "/v1/sms/classify", "/v1/stock/signal",
-                "/v1/metrics",
+                "/v1/rag/ask", "/v1/sms/classify", "/v1/sms/classify/batch",
+                "/v1/stock/signal", "/v1/metrics",
+                "/v1/health/live", "/v1/health/ready",
             ],
         }
 
@@ -298,6 +399,35 @@ def create_app(
             services=services,  # type: ignore[arg-type]
             uptime_seconds=round(time.monotonic() - app.state.started_at, 3),
         )
+
+    @app.get("/v1/health/live", response_model=LivenessResponse, tags=["meta"])
+    async def liveness() -> LivenessResponse:
+        """Liveness probe: the process is up and serving HTTP (never 503)."""
+        return LivenessResponse(status="alive")
+
+    @app.get(
+        "/v1/health/ready",
+        response_model=ReadinessResponse,
+        responses={503: {"model": ReadinessResponse, "description": "not ready"}},
+        tags=["meta"],
+    )
+    async def readiness() -> JSONResponse:
+        """Readiness probe: 200 when it can serve traffic, else 503.
+
+        Ready means every service in ``SERVING_REQUIRED_SERVICES`` is
+        available — or, when none are configured, at least one service.
+        """
+        services = registry.statuses()
+        if required:
+            ok = all(services.get(name) == "available" for name in required)
+        else:
+            ok = any(state == "available" for state in services.values())
+        body = ReadinessResponse(
+            status="ready" if ok else "not_ready",
+            services=services,  # type: ignore[arg-type]
+            required=sorted(required) if required else ["any"],
+        )
+        return JSONResponse(status_code=200 if ok else 503, content=body.model_dump())
 
     @app.get("/.well-known/security.txt", include_in_schema=False)
     async def security_txt() -> Response:

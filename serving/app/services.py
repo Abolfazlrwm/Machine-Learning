@@ -341,13 +341,20 @@ class SmsService(BaseLazyService):
         return self._clean_text(text)
 
     def classify(self, text: str) -> dict:
-        cleaned = self.clean_text(text)
+        result = self.classify_batch([text])
+        return {**result["results"][0], "model_version": result["model_version"]}
+
+    def classify_batch(self, texts: list[str]) -> dict:
+        """Clean every text, then score them in a single vectorised model call."""
+        cleaned = [self.clean_text(text) for text in texts]
         if self._model is None:  # pragma: no cover - guaranteed by ensure_ready()
             raise ServiceUnavailable("spam classifier failed to initialise")
-        proba = float(self._model.predict_proba([cleaned])[0][1])
+        probabilities = self._model.predict_proba(cleaned)[:, 1]
         return {
-            "label": "spam" if proba >= 0.5 else "ham",
-            "probability_spam": round(proba, 4),
+            "results": [
+                {"label": "spam" if p >= 0.5 else "ham", "probability_spam": round(float(p), 4)}
+                for p in probabilities
+            ],
             "model_version": self._version,
         }
 
