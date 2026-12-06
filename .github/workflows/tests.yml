@@ -9,9 +9,13 @@ on:
     # Weekly regression + dependency audit (Mondays 05:00 UTC)
     - cron: "0 5 * * 1"
 
+# Least privilege: no job here writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   lint:
-    name: Lint (ruff, pinned rule set)
+    name: Lint (ruff, pinned rule set, whole tree)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,22 +26,25 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install ruff
-          ruff check rag-farsi-assistant/src serving/app rag-farsi-assistant/tests serving/tests tiny-gpt-from-scratch/src tiny-gpt-from-scratch/tests recommender-system/src recommender-system/tests ai-text-detector/src ai-text-detector/tests sms-spam/src sms-spam/tests hf-space-tiny-gpt/src scripts/deploy_tiny_gpt_space.py scripts/deploy_serving_space.py
+          ruff check .
 
   type-check:
-    name: Type check (mypy, serving layer)
+    name: Type check (mypy, serving layer + RAG package)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install mypy with the serving runtime types
+      - name: Install mypy with the runtime types
         run: |
           python -m pip install --upgrade pip
-          pip install -r serving/requirements-dev.txt mypy
+          pip install -r serving/requirements-dev.txt mypy numpy requests
       - name: mypy serving/app (third-party stubs ignored at this stage)
         run: mypy --ignore-missing-imports --python-version 3.12 serving/app
+      - name: mypy rag-farsi-assistant/src
+        working-directory: rag-farsi-assistant
+        run: mypy --ignore-missing-imports --python-version 3.12 src
 
   rag-farsi-assistant:
     name: RAG assistant unit tests (py${{ matrix.python-version }})
@@ -54,13 +61,14 @@ jobs:
       - name: Install test dependencies
         # Unit tests run on the deterministic fake embedding backend and a
         # mock LLM, so the heavy sentence-transformers/torch stack is not
-        # needed here. pytest-cov feeds the coverage artifact below.
+        # needed here. faiss-cpu is installed so the FAISS storage path (the
+        # production default) is exercised next to the NumPy fallback.
         run: |
           python -m pip install --upgrade pip
-          pip install numpy requests pytest pytest-cov pypdf
+          pip install numpy requests pytest pytest-cov pypdf faiss-cpu
       - name: Run tests with coverage
         working-directory: rag-farsi-assistant
-        # Local measurement pins the suite at 93% — the gate only fires on
+        # Local measurement pins the suite above 90% — the gate only fires on
         # meaningful coverage regressions, not on formatting churn.
         run: python -m pytest tests/ -q --cov=src --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=90
       - name: Upload coverage report
@@ -163,7 +171,7 @@ jobs:
         run: python -m pytest tests/ -q
 
   serving-api:
-    name: Serving API tests
+    name: Serving API tests (lean runtime)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -173,14 +181,40 @@ jobs:
           cache: pip
           cache-dependency-path: serving/requirements-dev.txt
       - name: Install dependencies
-        # The serving suite is network-free: it injects fake services and
-        # exercises the real registry's unavailable path on an empty root.
+        # The lean API runtime only: proves the documented degrade contract
+        # (clean 503s, honest health) where the model stacks are absent.
         run: |
           python -m pip install --upgrade pip
           pip install -r serving/requirements-dev.txt
       - name: Run tests
         working-directory: serving
         run: python -m pytest tests/ -q
+
+  serving-api-full:
+    name: Serving API tests (with model runtimes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: serving/requirements-dev.txt
+      - name: Install dependencies
+        # Adds the SMS/stock runtimes so the real-artifact tests run instead
+        # of skipping: training/serving preprocessing parity on real
+        # messages, real sklearn model round trips and model caching.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r serving/requirements-dev.txt numpy pandas "scikit-learn<1.10" joblib nltk
+          python -m nltk.downloader -q stopwords wordnet
+      - name: Run tests (no skips allowed)
+        working-directory: serving
+        shell: bash
+        run: |
+          set -o pipefail  # keep pytest's exit status through the tee
+          python -m pytest tests/ -q -rs | tee pytest.log
+          if grep -q "SKIPPED" pytest.log; then echo "unexpected skips in the full-runtime job"; exit 1; fi
 
   security:
     name: Security scans (bandit + pip-audit)
@@ -191,12 +225,14 @@ jobs:
         with:
           python-version: "3.12"
       - name: Static analysis — bandit (medium+ severity gates)
-        # Scans the two shipped Python packages; tests are excluded by
-        # design. -ll fails the job on medium or higher findings.
+        # Scans every shipped package; tests are excluded by design.
+        # -ll fails the job on medium or higher findings.
         run: |
           python -m pip install --upgrade pip
           pip install bandit
-          bandit -q -r rag-farsi-assistant/src serving/app -ll
+          bandit -q -ll -r rag-farsi-assistant/src serving/app sms-spam/src \
+            stock-movement-ml/src tiny-gpt-from-scratch/src recommender-system/src \
+            ai-text-detector/src
       - name: Dependency audit — pip-audit on the serving runtime
         # Fresh venv = audit exactly what the API installs (fastapi,
         # uvicorn, pydantic), not the runner's site-packages.

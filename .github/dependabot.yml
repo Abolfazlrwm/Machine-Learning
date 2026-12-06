@@ -8,3 +8,12 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+  # Base images of the API image, the HF Docker Space and the Streamlit UI
+  # (python:3.12-slim security patches land here).
+  - package-ecosystem: docker
+    directories:
+      - "/"
+      - "/hf-space-serving"
+      - "/rag-farsi-assistant"
+    schedule:
+      interval: weekly
