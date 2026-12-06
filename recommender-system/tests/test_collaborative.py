@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+import numpy as np
 import pandas as pd
 import pytest
 from src.collaborative import ItemBasedCF, UserBasedCF
@@ -90,3 +91,47 @@ def test_full_movielens_evaluation():
               f"Precision@10={pr['precision_at_k']:.4f}  Recall@10={pr['recall_at_k']:.4f}")
         assert metrics["rmse"] < 1.1
         assert metrics["n_evaluated"] > 10_000
+
+
+
+def _dense_reference_user_cf(model, user_id, item_id):
+    """The pre-optimisation algorithm on dense arrays (column slice per call)."""
+    dense = model.matrix.toarray()
+    u_idx, i_idx = model.user_index[user_id], model.item_index[item_id]
+    item_ratings = dense[:, i_idx]
+    rated = item_ratings > 0
+    sims = model.similarity[u_idx][rated]
+    positive = sims > 0
+    if not rated.any() or not positive.any():
+        return model._mean_rating_for_user(user_id)
+    top = np.argsort(sims[positive])[-model.k_neighbors:]
+    weights = sims[positive][top]
+    deviations = item_ratings[rated][positive][top] - model.user_means[rated][positive][top]
+    pred = model._mean_rating_for_user(user_id) + np.dot(weights, deviations) / weights.sum()
+    return float(np.clip(pred, 0.5, 5.0))
+
+
+def _dense_reference_item_cf(model, user_id, item_id):
+    dense = model.matrix.toarray()
+    u_idx, i_idx = model.user_index[user_id], model.item_index[item_id]
+    user_ratings = dense[u_idx, :]
+    rated = user_ratings > 0
+    item_sims = model.similarity[i_idx][rated]
+    top = np.argsort(item_sims)[-model.k_neighbors:]
+    weights, ratings = item_sims[top], user_ratings[rated][top]
+    if weights.sum() == 0:
+        return model._mean_rating_for_user(user_id)
+    return float(np.dot(weights, ratings) / np.sum(np.abs(weights)))
+
+
+def test_sparse_fast_paths_match_the_dense_reference():
+    rng = np.random.default_rng(5)
+    rows = [(u, i, float(rng.integers(1, 11)) / 2)
+            for u in range(1, 41) for i in rng.choice(np.arange(1, 121), 25, replace=False)]
+    ratings = pd.DataFrame(rows, columns=["user_id", "item_id", "rating"])
+    user_cf = UserBasedCF(k_neighbors=7).fit(ratings)
+    item_cf = ItemBasedCF(k_neighbors=7).fit(ratings)
+    for user_id in range(1, 41, 3):
+        for item_id in range(1, 121, 7):
+            assert user_cf.predict(user_id, item_id) == _dense_reference_user_cf(user_cf, user_id, item_id)
+            assert item_cf.predict(user_id, item_id) == _dense_reference_item_cf(item_cf, user_id, item_id)
