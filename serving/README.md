@@ -10,18 +10,24 @@ repository, designed the way production ML services are:
 - **Injectable registry** — `create_app(registry=...)` accepts fakes, which
   is why the whole test-suite runs network-free in ~2s.
 - **SSE streaming** for the RAG endpoint, **optional API-key guard**, CORS,
-  per-request `X-Process-Time-Ms`, and a stable error envelope:
+  per-request `X-Process-Time-Ms`, and a stable error envelope on *every*
+  error (including 404/405/422/500):
   `{"error": {"code": ..., "message": ..., "hint": ...}}`.
+- **Production guards** — request-body cap (413), opt-in per-client rate
+  limiting (429 + `Retry-After`), defensive response headers, liveness and
+  readiness probes; invalid settings fail at startup.
 
 ```
 serving/
 ├── app/
-│   ├── main.py        # app factory: routing, auth, CORS, health, errors
+│   ├── main.py        # app factory: routing, auth, CORS, probes, errors, metrics
+│   ├── middleware.py  # request-body size limit (pure ASGI)
+│   ├── ratelimit.py   # token-bucket rate limiter (opt-in)
 │   ├── schemas.py     # pydantic request/response models
 │   ├── services.py    # lazy RAG / SMS / stock services + registry
-│   ├── exceptions.py  # APIError -> 502/503/404 with stable codes
-│   └── routers/       # rag.py (ask + SSE), sms.py, stock.py
-└── tests/             # 21 network-free tests (fakes + unavailable paths)
+│   ├── exceptions.py  # APIError -> 404/422/502/503 with stable codes
+│   └── routers/       # rag.py (ask + SSE), sms.py (single + batch), stock.py
+└── tests/             # 160 network-free tests (fakes, real artifacts, packaging)
 ```
 
 ## Endpoints
@@ -30,13 +36,17 @@ serving/
 |---|---|---|---|
 | `/v1/rag/ask` | POST | `{"question": "...", "top_k": 4, "stream": false}` | `AskResponse` or SSE stream |
 | `/v1/sms/classify` | POST | `{"text": "..."}` | `{"label": "spam"/"ham", "probability_spam": ...}` |
+| `/v1/sms/classify/batch` | POST | `{"texts": ["...", ...]}` (1–100) | `{"results": [{"label", "probability_spam"}, ...], "model_version": ...}` |
 | `/v1/stock/signal` | GET | `?ticker=AAPL` | `{"signal": "up"/"down", "probability_up": ..., "as_of": ...}` |
 | `/v1/health` | GET | — | `{"status": "ok"/"degraded", "services": {...}}` |
+| `/v1/health/live` | GET | — | `{"status": "alive"}` (liveness probe) |
+| `/v1/health/ready` | GET | — | `200 {"status": "ready"}` or `503 {"status": "not_ready"}` (readiness probe) |
 | `/v1/metrics` | GET | — | Prometheus text exposition (v0.0.4) — request counters + latency histograms |
 | `/` | GET | — | API index (version, endpoint list) |
 
 Every response carries an `X-Request-ID` header (the caller's value is
-echoed, otherwise a `uuid4` hex is generated) and `X-Process-Time-Ms`.
+echoed when it is a well-formed token, otherwise a `uuid4` hex is
+generated) and `X-Process-Time-Ms`.
 The RAG `ask` response additionally embeds a `meta` block: request id,
 answer-cache state (`hit` / `miss` / `off`), per-stage retrieval timings
 in milliseconds and the query-expansion terms that were appended.
@@ -106,7 +116,10 @@ curl -s "localhost:8000/v1/stock/signal?ticker=AAPL"
 | Variable | Default | Meaning |
 |---|---|---|
 | `ML_REPO_ROOT` | auto | Repo root (auto-detected two levels up) |
-| `SERVING_API_KEY` | unset | If set, `/v1/*` requires `X-API-Key` (health stays open) |
+| `SERVING_API_KEY` | unset | If set, the model routes require `X-API-Key` (health, probes, metrics stay open) |
+| `SERVING_RATE_LIMIT` | unset (off) | Per-client-IP quota, e.g. `60/minute` → `429` + `Retry-After` |
+| `SERVING_MAX_BODY_BYTES` | `1048576` | Request body cap (`0` = off) → `413` |
+| `SERVING_REQUIRED_SERVICES` | unset (any) | Services `/v1/health/ready` requires, e.g. `rag,sms` |
 | `CORS_ORIGINS` | *(empty — no cross-origin access)* | Comma-separated allowed origins; set explicitly to the front-end's exact origin(s) |
 | `RAG_*` | see RAG `.env.example` | All RAG knobs (backend, provider, retrieval mode, …) |
 | `RAG_SEMANTIC_CACHE` | `0` | Paraphrase-aware answer reuse via embedding similarity |
@@ -124,12 +137,14 @@ docker compose --profile llm up       # + Ollama (pull llama3.1 once)
 docker compose --profile ui up        # + Streamlit chat on :8501
 ```
 
-Volumes: the RAG index persists in a named volume; stock data/models and the
-SMS artifact are bind-mounted read-only — build them on the host first:
+The image installs a CPU-only PyTorch build and bakes in the SMS model
+plus the NLTK corpora its preprocessing needs. Volumes: the RAG index
+persists in a named volume (it is rebuilt automatically when the corpus,
+the embedding model or the chunking settings change); stock data/models
+are bind-mounted read-only — produce them on the host first:
 
 ```bash
-python stock-movement-ml/main.py --ticker AAPL     # data + models/ + reports/
-cd sms-spam && python spam_classifier.py --train spam.csv   # spam_classifier.pkl
+cd stock-movement-ml && python main.py --ticker AAPL   # data/ + models/ + reports/
 ```
 
 ## Observability stack
@@ -169,6 +184,10 @@ the paraphrases too (84% -> 96% hit rate in the first run).
 ## Tests
 
 ```bash
-cd serving && pip install -r requirements-dev.txt
-python -m pytest tests/ -q      # 34 tests: routes, SSE, auth, metrics, 422/404/503 paths
+pip install -r serving/requirements-dev.txt
+cd serving && python -m pytest tests/ -q   # 160 tests: routes, SSE, auth, limits, probes,
+                                           # error envelope, real-artifact parity, packaging
 ```
+
+With only the lean runtime installed, the real-artifact tests skip; CI runs
+the suite twice (lean + full model runtimes) and the full job fails on any skip.

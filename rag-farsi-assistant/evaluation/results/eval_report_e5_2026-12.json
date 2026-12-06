@@ -1,0 +1,70 @@
+{
+  "measured_on": "2026-12-07",
+  "model": "intfloat/multilingual-e5-small",
+  "toolchain": {
+    "sentence_transformers": "6.3.0",
+    "transformers": "5.26.0",
+    "torch": "2.15.0+cpu",
+    "faiss_cpu": "1.16.1",
+    "python": "3.13.5"
+  },
+  "settings": {
+    "chunk_size": 700,
+    "chunk_overlap": 150,
+    "top_k_evaluated": 3,
+    "query_expansion": true,
+    "reranker": "none"
+  },
+  "retrieval_by_mode": {
+    "dense": {
+      "original_30_pairs": {
+        "hit@1": 0.8333,
+        "hit@2": 0.9333,
+        "hit@3": 1.0,
+        "mrr": 0.9056
+      },
+      "all_100_pairs": {
+        "hit@1": 0.91,
+        "hit@2": 0.97,
+        "hit@3": 1.0,
+        "mrr": 0.95
+      }
+    },
+    "sparse": {
+      "original_30_pairs": {
+        "hit@1": 0.9,
+        "hit@2": 0.9667,
+        "hit@3": 1.0,
+        "mrr": 0.9444
+      },
+      "all_100_pairs": {
+        "hit@1": 0.92,
+        "hit@2": 0.99,
+        "hit@3": 1.0,
+        "mrr": 0.9583
+      }
+    },
+    "hybrid": {
+      "original_30_pairs": {
+        "hit@1": 0.9333,
+        "hit@2": 1.0,
+        "hit@3": 1.0,
+        "mrr": 0.9667
+      },
+      "all_100_pairs": {
+        "hit@1": 0.96,
+        "hit@2": 1.0,
+        "hit@3": 1.0,
+        "mrr": 0.98
+      }
+    }
+  },
+  "dense_query_latency_ms_median": {
+    "before_mmr_fix": 1115.2,
+    "after_mmr_fix": 27.3
+  },
+  "notes": [
+    "Metrics are identical before and after the 2026-12 audit changes (same index, both code versions).",
+    "The historical 30-pair figures (eval_report.json: hybrid hit@1 0.9667 / MRR 0.9833) were measured on 2026-11-05 with an older toolchain; on the same 30 questions today hybrid scores 0.9333 / 0.9667 (one question moves from rank 1 to rank 2)."
+  ]
+}

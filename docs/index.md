@@ -9,7 +9,7 @@ layer, observability, safety guardrails and reproducible CI**.
 
 | project | what it does | signature numbers |
 |---|---|---|
-| [rag-farsi-assistant](rag/architecture.md) | Persian retrieval-augmented generation, grounded answers with citations | hybrid Hit@1 **0.9667** · MRR **0.9833** (E5, 30 QA pairs) |
+| [rag-farsi-assistant](rag/architecture.md) | Persian retrieval-augmented generation, grounded answers with citations | hybrid Hit@1 **0.96** · MRR **0.98** (E5, 100 QA pairs, re-measured 2026-12-07) |
 | [stock-movement-ml](stock.md) | next-day direction prediction that survives walk-forward validation | out-of-sample backtest with transaction costs |
 | [serving](serving/api.md) | one FastAPI service exposing all three via versioned REST + SSE | Prometheus metrics · Docker · CI-gated |
 

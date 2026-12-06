@@ -31,8 +31,9 @@ timings, the SSE token stream and the Prometheus exposition.
   </a>
 </p>
 
-Run it live on your machine: `pip install -r serving/requirements.txt` then
-`ML_REPO_ROOT=$PWD uvicorn serving.app.main:app --port 8000` → open `/docs`.
+Run it live on your machine (from the repository root):
+`pip install -r serving/requirements.txt` then
+`uvicorn serving.app.main:app --port 8000` → open `/docs`.
 A ready Docker Space package also ships (`hf-space-serving/`,
 `make space-deploy-api`) — note that **Hugging Face now requires a PRO
 subscription** for Docker/Gradio Spaces on free cpu-basic hardware
@@ -55,10 +56,10 @@ subscription** for Docker/Gradio Spaces on free cpu-basic hardware
 
 | Project | Domain | Key techniques | Headline result |
 |---|---|---|---|
-| [`tiny-gpt-from-scratch`](tiny-gpt-from-scratch/) | Deep learning from scratch | **Reverse-mode autograd engine + decoder-only transformer + Adam, all raw NumPy** — no PyTorch/JAX; every primitive verified against numerical gradients; Persian char-level training | 249k params, 65 s CPU training (loss 4.89 → 1.22) · grad-check errors ~1e-10 · 32 tests |
-| [`rag-farsi-assistant`](rag-farsi-assistant/) | LLM / Retrieval (RAG) | Persian RAG: E5 embeddings + FAISS **fused with a from-scratch BM25 via RRF**, bilingual query expansion (Persian <-> English), exact + semantic (paraphrase-aware) answer cache, per-stage traces + **Prometheus metrics**, switchable dense/sparse/hybrid modes, **PDF ingestion** (.txt/.md/.pdf), re-rank stage (offline lexical / neural cross-encoder), **bilingual prompt-injection guardrails**, RAGAS-style eval suite, Ollama/OpenAI providers, Streamlit chat | **100-pair deterministic CI set**: re-rank lifts fake-backend hybrid Hit@1 0.81 → 0.92 (11 fixes, 0 regressions) · separate 30-pair real-E5 evaluation: Hit@1 0.9667 / MRR 0.9833 · 188 tests |
+| [`tiny-gpt-from-scratch`](tiny-gpt-from-scratch/) | Deep learning from scratch | **Reverse-mode autograd engine + decoder-only transformer + Adam, all raw NumPy** — no PyTorch/JAX; every primitive verified against numerical gradients; Persian char-level training | 249k params, 65 s CPU training (loss 4.89 → 1.22) · grad-check errors ~1e-10 · 46 tests |
+| [`rag-farsi-assistant`](rag-farsi-assistant/) | LLM / Retrieval (RAG) | Persian RAG: E5 embeddings + FAISS **fused with a from-scratch BM25 via RRF**, bilingual query expansion (Persian <-> English), exact + semantic (paraphrase-aware) answer cache, per-stage traces + **Prometheus metrics**, switchable dense/sparse/hybrid modes, **PDF ingestion** (.txt/.md/.pdf), re-rank stage (offline lexical / neural cross-encoder), **bilingual prompt-injection guardrails**, RAGAS-style eval suite, Ollama/OpenAI providers, Streamlit chat | **100-pair deterministic CI set**: re-rank lifts fake-backend hybrid Hit@1 0.81 → 0.92 (11 fixes, 0 regressions) · real-E5 re-measurement on all 100 pairs: hybrid Hit@1 0.96 / MRR 0.98 ([report](rag-farsi-assistant/evaluation/results/eval_report_e5_2026-12.md)) · 284 tests |
 | [`ai-text-detector`](ai-text-detector/) | NLP classification | TF-IDF + stylometric features (sentence length variation, punctuation habits), Linear SVM vs NB vs LR | Accuracy 0.897 · F1 0.899 · ROC-AUC 0.964 |
-| [`recommender-system`](recommender-system/) | RecSys | User-based & item-based CF **and matrix factorization (ALS + truncated SVD) all from scratch** on MovieLens | Item-CF RMSE 0.875 · ALS 0.914 · 25 tests |
+| [`recommender-system`](recommender-system/) | RecSys | User-based & item-based CF **and matrix factorization (ALS + truncated SVD) all from scratch** on MovieLens | Item-CF RMSE 0.875 · ALS 0.914 · 26 tests |
 | [`stock-movement-ml`](stock-movement-ml/) | Finance / time series | 20 technical indicators, walk-forward validation, leakage-free backtest with costs, Plotly dashboard | OOS ROC-AUC 0.53 (Random Forest), +25.45% on 696 out-of-sample days |
 | [`sms-spam`](sms-spam/) | NLP baseline | TF-IDF (1–2 grams) + Logistic Regression, 5-fold GridSearchCV | Accuracy 0.975 · ROC-AUC 0.987 |
 
@@ -89,8 +90,10 @@ flowchart LR
   that force citation and "I don't know" behaviour, and a provider layer that
   swaps **Ollama (local, free) ⇄ any OpenAI-compatible API** with one line.
   Evaluated like production: a 100-pair golden set, dense-vs-sparse-vs-hybrid
-  comparison and a deterministic RAGAS-style generation suite. The separate
-  real-E5 evaluation on the earlier 30-pair set records Hit@1 0.9667 / MRR 0.9833. Queries pass through a
+  comparison and a deterministic RAGAS-style generation suite. With real E5
+  embeddings the hybrid retriever scores Hit@1 0.96 / MRR 0.98 on all 100
+  pairs (re-measured 2026-12-07; the historical 30-pair figure of 0.9667 /
+  0.9833 reproduces as 0.9333 / 0.9667 on today's toolchain). Queries pass through a
   bilingual understanding layer (script-mix profiling + cross-language
   synonym expansion feeding BM25 only — the evaluated E5 behaviour is
   untouched), answers are memoised in a TTL+LRU cache, and every stage
@@ -180,12 +183,19 @@ API-key guard, structured error codes and per-service health:
 |---|---|---|
 | `/v1/rag/ask` | POST | Grounded Persian QA; JSON or `text/event-stream` (`stream: true`) |
 | `/v1/sms/classify` | POST | spam/ham + probability from the TF-IDF + LogReg model |
+| `/v1/sms/classify/batch` | POST | Up to 100 messages in one vectorised call |
 | `/v1/stock/signal` | GET | Next-day movement signal from persisted walk-forward models |
 | `/v1/health` | GET | Aggregate status (`ok` / `degraded`) per service |
+| `/v1/health/live`, `/v1/health/ready` | GET | Liveness / readiness probes for orchestrators |
+
+Production guards are built in: a request-body cap (`413`), opt-in
+per-client rate limiting (`SERVING_RATE_LIMIT=60/minute` → `429` +
+`Retry-After`), defensive response headers and one error envelope for
+every failure — see the [API reference](docs/serving/api.md).
 
 ```bash
-cd serving && pip install -r requirements.txt
-uvicorn serving.app.main:app --reload          # http://localhost:8000/docs
+pip install -r serving/requirements.txt          # from the repository root
+uvicorn serving.app.main:app --reload            # http://localhost:8000/docs
 
 curl -s localhost:8000/v1/sms/classify -H 'Content-Type: application/json' \
      -d '{"text": "WIN a free prize now!"}'
@@ -246,13 +256,15 @@ running each project's own training pipeline.
 Projects include pytest suites (unit-level, network-free):
 
 ```bash
-cd tiny-gpt-from-scratch && python -m pytest tests/ -q  # 32 tests
-cd rag-farsi-assistant  && python -m pytest tests/ -q    # 188 tests
-cd recommender-system  && python -m pytest tests/ -q    # 25 tests
-cd stock-movement-ml   && python -m pytest tests/ -q    # 28 tests
-cd serving             && python -m pytest tests/ -q    # 40 tests
-cd ai-text-detector    && python -m pytest tests/ -q    # 6 tests
-cd sms-spam            && python -m pytest tests/ -q    # 7 tests
+# each line starts from the repository root
+(cd tiny-gpt-from-scratch && python -m pytest tests/ -q)  # 46 tests
+(cd rag-farsi-assistant   && python -m pytest tests/ -q)  # 284 tests
+(cd recommender-system    && python -m pytest tests/ -q)  # 26 tests (MovieLens one skips offline)
+(cd stock-movement-ml     && python -m pytest tests/ -q)  # 28 tests
+(cd serving               && python -m pytest tests/ -q)  # 160 tests
+(cd ai-text-detector      && python -m pytest tests/ -q)  # 6 tests
+(cd sms-spam              && python -m pytest tests/ -q)  # 9 tests
+make lint typecheck audit                                  # ruff · mypy · bandit + pip-audit
 ```
 
 ## 🛣 Roadmap
