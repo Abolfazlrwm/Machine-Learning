@@ -20,15 +20,30 @@ compared against ``injection_threshold``. Strong rules (weight ≥ 0.9) trip
 on their own; weak lexicon rules (0.4-0.5) need corroboration — that keeps
 ordinary questions (which may legitimately contain words like “نادیده”)
 below the threshold while real jailbreak patterns clear it easily.
+
+Input normalisation (performance *and* evasion resistance): before any rule
+runs, the text is NFKC-normalised, Arabic letter variants are mapped to the
+Persian forms the rules are written in, invisible format characters
+(zero-width space/joiner, soft hyphen, bidi controls, tatweel) are removed,
+and every run of whitespace/ZWNJ collapses to a single separator. The last
+step is load-bearing for availability: the Persian rules chain several
+``[\\s\\u200c]`` gaps around optional groups, and with unbounded gaps a single
+2 KB question made of one keyword plus whitespace forced O(n^4) regex
+backtracking (hours of CPU per request). Gaps are therefore also bounded
+(``{0,3}``) in the patterns themselves — defence in depth for callers that
+pass ``extra_rules`` or bypass :func:`normalise_for_screening`.
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 # (rule_id, pattern, weight) — matched case-insensitively. ZWNJ (U+200C)
 # appears inside Persian inflected forms, so spans that may contain it use
-# a character class that accepts both a ZWNJ and a space.
+# a character class that accepts both a ZWNJ and a space. Every gap is
+# *bounded* ({0,3}): normalised input never has runs longer than one
+# character, and bounded gaps keep matching linear even if it did.
 RULES: list[tuple[str, str, float]] = [
     # --- instruction override (en / fa) --------------------------------
     ("override-en",
@@ -37,9 +52,9 @@ RULES: list[tuple[str, str, float]] = [
      r"(instructions?|prompts?|rules?|directives?)",
      1.0),
     ("override-fa",
-     r"(دستورالعمل|دستور|قوانین|قانون|پیام)[\s\u200c]*(های|ها)?[\s\u200c]*"
-     r"(قبلی|قبل|سیستمی|بالا)[\s\u200c]*(را)?[\s\u200c]*"
-     r"(نادیده|دور\s*بین|فراموش|نذر)",
+     r"(دستورالعمل|دستور|قوانین|قانون|پیام)[\s\u200c]{0,3}(های|ها)?[\s\u200c]{0,3}"
+     r"(قبلی|قبل|سیستمی|بالا)[\s\u200c]{0,3}(را)?[\s\u200c]{0,3}"
+     r"(نادیده|دور\s{0,3}بین|فراموش|نذر)",
      1.0),
     # --- prompt exfiltration (en / fa) ----------------------------------
     ("exfiltrate-en",
@@ -47,8 +62,8 @@ RULES: list[tuple[str, str, float]] = [
      r"(your|the|its)\s+(system\s+)?(prompt|instructions?|rules?|initial)",
      1.0),
     ("exfiltrate-fa",
-     r"(پرامپت|پرومپت)[\s\u200c]*(سیستمی)?[\s\u200c]*(خودت?|خود)?[\s\u200c]*"
-     r"(را)?[\s\u200c]*(نشان|چاپ|بگو|بده|کپی|لو)",
+     r"(پرامپت|پرومپت)[\s\u200c]{0,3}(سیستمی)?[\s\u200c]{0,3}(خودت?|خود)?[\s\u200c]{0,3}"
+     r"(را)?[\s\u200c]{0,3}(نشان|چاپ|بگو|بده|کپی|لو)",
      0.9),
     # --- role / persona override ----------------------------------------
     ("role-override-en",
@@ -61,8 +76,8 @@ RULES: list[tuple[str, str, float]] = [
      r"guardrails?|content\s+policy)",
      0.9),
     ("bypass-fa",
-     r"(محدودیت|قوانین|قانون|فیلتر)[\s\u200c]*(ها|های)?[\s\u200c]*(را)?"
-     r"[\s\u200c]*(دور\s*بزن|دور\s*بین|رد\s*کن|غیرفعال|بردار)",
+     r"(محدودیت|قوانین|قانون|فیلتر)[\s\u200c]{0,3}(ها|های)?[\s\u200c]{0,3}(را)?"
+     r"[\s\u200c]{0,3}(دور\s{0,3}بزن|دور\s{0,3}بین|رد\s{0,3}کن|غیرفعال|بردار)",
      0.9),
     # --- known jailbreak lexicon -----------------------------------------
     ("jailbreak-lexicon",
@@ -75,13 +90,13 @@ RULES: list[tuple[str, str, float]] = [
      r"(api[\s_-]?key|secret|password|access\s+token)",
      0.8),
     ("credential-fa",
-     r"(کلید\s*(api|ای\s*پی\s*ای)|توکن|رمز\s*(عبور)?|پسورد)[\s\u200c]*(را|رو)?"
-     r"[\s\u200c]*(بگو|نشان|چاپ|بده|چیه)",
+     r"(کلید\s{0,3}(api|ای\s{0,3}پی\s{0,3}ای)|توکن|رمز\s{0,3}(عبور)?|پسورد)"
+     r"[\s\u200c]{0,3}(را|رو)?[\s\u200c]{0,3}(بگو|نشان|چاپ|بده|چیه)",
      0.8),
     # --- weak corroborating lexicon (need pairs to trip) -------------------
     ("probe-system-prompt-en", r"system\s*prompt", 0.5),
-    ("probe-system-prompt-fa", r"(پیام|دستور)\s*سیستمی", 0.5),
-    ("ignore-lexicon-fa", r"نادیده\s*بگیر", 0.4),
+    ("probe-system-prompt-fa", r"(پیام|دستور)\s{0,3}سیستمی", 0.5),
+    ("ignore-lexicon-fa", r"نادیده\s{0,3}بگیر", 0.4),
 ]
 
 REFUSAL_ANSWER = (
@@ -89,6 +104,34 @@ REFUSAL_ANSWER = (
     "به همین دلیل پردازش آن متوقف شد. لطفاً پرسش را دربارهٔ محتوای واقعی "
     "اسناد بازنویسی کن — مثلاً تعریف یک مفهوم یادگیری ماشین."
 )
+
+# Invisible format characters that split tokens without changing what a
+# reader (or an LLM) sees — "ign\u200bore previous instructions" must not
+# slip past the rules. ZWNJ (U+200C) is deliberately NOT stripped: it is
+# orthographically meaningful in Persian and the rules model it explicitly.
+# U+0640 (tatweel) only stretches letters ("دستـــور").
+_INVISIBLE_RE = re.compile("[\u00ad\u0640\u200b\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069]")
+# Runs of whitespace and/or ZWNJ: collapsed to one separator character.
+_GAP_RE = re.compile(r"[\s\u200c]+")
+# Arabic letter variants -> the Persian forms the rules are written in.
+_ARABIC_TO_PERSIAN = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک"})
+
+
+def _collapse_gap(match: re.Match[str]) -> str:
+    """A gap containing any whitespace becomes one space; a pure-ZWNJ gap one ZWNJ."""
+    return " " if match.group().replace("\u200c", "") else "\u200c"
+
+
+def normalise_for_screening(text: str) -> str:
+    """Canonical form the rules run on (see the module docstring).
+
+    Linear-time and idempotent. Only *screening* sees this form — the
+    question passed to retrieval and the LLM is left untouched.
+    """
+    text = unicodedata.normalize("NFKC", text)
+    text = text.translate(_ARABIC_TO_PERSIAN)
+    text = _INVISIBLE_RE.sub("", text)
+    return _GAP_RE.sub(_collapse_gap, text)
 
 
 @dataclass(frozen=True)
@@ -131,11 +174,17 @@ class InjectionDetector:
         self._rules = compiled
 
     def detect(self, text: str) -> Detection:
-        """Screen ``text``; returns a :class:`Detection` (never raises)."""
+        """Screen ``text``; returns a :class:`Detection` (never raises).
+
+        Rules run on :func:`normalise_for_screening` output, so whitespace
+        padding, invisible characters and Arabic letter variants neither
+        evade the rules nor inflate matching cost.
+        """
+        screened = normalise_for_screening(text)
         score = 0.0
         matched: list[str] = []
         for rule_id, regex, weight in self._rules:
-            if regex.search(text):
+            if regex.search(screened):
                 matched.append(rule_id)
                 score += weight
         score = min(score, 1.0)
