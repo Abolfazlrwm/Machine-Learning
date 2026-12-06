@@ -6,6 +6,116 @@ and versioning follows SemVer on the repository-level tags (`v*`).
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-07
+
+An engineering audit of the whole repository: every finding was reproduced
+before it was fixed, every fix ships with regression tests, and every
+performance number is a before/after measurement. Full write-up:
+[`docs/engineering-audit.md`](docs/engineering-audit.md).
+
+### Security
+- **Guardrail ReDoS (critical).** Persian prompt-injection rules chained
+  unbounded `[\s\u200c]*` gaps around optional groups: one keyword plus
+  whitespace forced O(n⁴) backtracking (5 s at 200 spaces; a 2,000-char API
+  question ≈ 13.7 h of CPU, unauthenticated, guardrails on by default).
+  Screening now runs on a normalised form (NFKC, Arabic→Persian letters,
+  invisible characters stripped, whitespace/ZWNJ runs collapsed) and all
+  gaps are bounded — the same input takes 0.55 ms, golden-set verdicts are
+  unchanged, and zero-width/fullwidth/tatweel/bidi evasions are detected.
+- **Ticker path traversal → pickle deserialisation.** `ticker=../EVIL` in
+  `/v1/stock/signal` escaped `data/` and `models/`; a reproduction executed
+  a pickle payload placed outside them. Strict symbol grammar (422) at the
+  API and in the service, glob escaping, path containment checks.
+- **Metric label cardinality.** Unmatched URLs and arbitrary HTTP verbs
+  minted new Prometheus series (unbounded memory); they now map to
+  `<unmatched>` / `OTHER`.
+- **`RAG_GUARDRAILS=BLOCK` silently ran the `flag` policy** (case-sensitive
+  comparison), answering injection attempts. All `RAG_*` settings are now
+  normalised and validated at startup with messages naming the setting.
+- Upstream provider errors no longer leak internal hostnames/URLs to API
+  clients (logged server-side instead); `X-Request-ID` values are validated;
+  control characters in logged paths are escaped.
+- CI: workflow tokens default to read-only (write only for the release
+  job); the Vercel CLI major is pinned (was `@latest` with the deploy token).
+
+### Fixed
+- **The serving Docker images were unbuildable since v2.2.0**:
+  `requirements-docker.txt` includes `requirements.txt`, which the
+  Dockerfiles never copied (the HF Space staging set shipped neither file).
+  Fixed, guarded by a packaging test, and the new Docker workflow builds the
+  image and smoke-tests the running container. NLTK corpora are extracted
+  at build time so the non-root runtime user can read them.
+- **SMS train/serve skew**: the API kept its own copy of the text cleaner
+  that silently skipped stop-word removal and lemmatisation without NLTK —
+  always the case in the image (accuracy 0.9749 → 0.9686, spam recall
+  0.840 → 0.793). The API now runs the training preprocessing and answers
+  503 when its runtime is missing; in a lean runtime health no longer
+  claims `sms=available` while classify returns 500.
+- The committed SMS model (pickled by scikit-learn 1.5.2, loaded by ≥ 1.9.1)
+  was retrained with the pinned toolchain — identical published metrics,
+  99.98% label agreement — and ships a provenance sidecar
+  (`spam_classifier.meta.json`); the image pins scikit-learn's minor series.
+- **Stale or torn RAG indexes**: the index now records a manifest
+  (embedder, dimension, chunking, corpus SHA-256) and is rebuilt
+  automatically when it no longer matches (it crashed at query time or
+  silently retrieved with the wrong model's vectors); writes are atomic and
+  loads cross-check files.
+- The Streamlit UI and `.env.example` defaulted to e5-base (768-d) while
+  everything else uses e5-small (384-d) — in docker-compose the services
+  broke each other's shared index.
+- The CLI ignored the documented `RAG_*` variables and required an LLM for
+  `build`/`info`.
+- One error envelope for **every** error (404/405/422/500 used other
+  shapes); 422 lists field errors without echoing the input.
+- `stream=true` on an unavailable backend returned HTTP 200; failed builds
+  grew `sys.path` on every request.
+- Chunker: `chunk_size=0` hung, negative overlap dropped text, chunks
+  overshot `chunk_size` (default output unchanged).
+- LLM providers: OpenAI-compatible streams crashed on chunks without
+  `choices` (Azure preamble, usage chunk); Ollama error records were
+  ignored (truncated answers cached); streams were never closed.
+- Documents sharing a file stem produced identical chunk ids that merged
+  in RRF fusion.
+- TinyGPT: `top_k` above the vocabulary and empty prompts crashed; CLIs
+  validate their arguments; the Space's vendored copy is guarded by a test.
+- `sms-spam` re-contacted the NLTK index on every cold start (wordnet is
+  installed as a zip); its suite runs in half the time.
+- `scripts/make_static_embeddings.py` was documented but never existed — it
+  is now implemented and reproduces the committed browser bundle.
+
+### Performance
+- `/v1/stock/signal`: 237.9 → 24.1 ms median (models and features cached by
+  file mtime).
+- Dense RAG queries with real E5 on CPU: 1,115 → 27.3 ms median — MMR now
+  reuses stored vectors instead of re-embedding every candidate.
+- BM25 inverted index: 118.6 → 2.55 ms per query at 20k chunks (scores
+  match the textbook formula; golden-set metrics identical).
+- Recommender `recommend()`: 2.86 → 0.22 s (user CF), 1.46 → 0.22 s (item
+  CF), predictions bit-identical.
+- `evaluate.py --compare` builds the index once instead of per mode; LLM
+  providers reuse keep-alive connections.
+
+### Added
+- Serving: request-body cap (`SERVING_MAX_BODY_BYTES`, 413), opt-in
+  per-client rate limiting (`SERVING_RATE_LIMIT`, 429 + `Retry-After`),
+  defensive response headers, liveness/readiness probes
+  (`/v1/health/live`, `/v1/health/ready`, `SERVING_REQUIRED_SERVICES`),
+  batch SMS classification (`POST /v1/sms/classify/batch`).
+- RAG CLI: `build --if-stale`; `info` explains why an index is stale.
+- A dated real-E5 re-measurement with pinned toolchain versions
+  (`evaluation/results/eval_report_e5_2026-12.md`): hybrid Hit@1 0.96 /
+  MRR 0.98 on all 100 pairs; the historical 30-pair figure (0.9667 /
+  0.9833) reproduces as 0.9333 / 0.9667 on today's toolchain.
+- Docs: engineering-audit page, error-code table, production checklist.
+
+### Changed
+- The API reports its real version (it was stuck at 2.6.0); one version
+  string is enforced across the API, CITATION.cff, CHANGELOG and compose.
+- The serving images install CPU-only PyTorch.
+- CI: ruff on the whole tree, mypy on the RAG package, FAISS in the RAG
+  matrix, a full-runtime serving job (fails on skips), bandit on every
+  package, a Docker build + container smoke test; releases run every suite.
+
 ### Added — governance & supply-chain pass
 - **Verifiable release artifacts**: releases now also attach a
   `SHA256SUMS-<tag>.txt` manifest over the published SBOM bytes — download the

@@ -280,6 +280,7 @@ make lint typecheck audit                                  # ruff · mypy · ban
 - [x] TinyGPT live demo: free-tier HF Space that runs the unchanged NumPy stack in-browser (Pyodide/WASM) — v2.8.1 / v2.8.2
 - [x] **Platform consistency pass**: ai-text-detector into CI + docs, sms-spam modernized to the src/tests shape (numbers reproduced), Makefile + pre-commit, CodeQL SAST + coverage gate, mermaid architecture diagrams — v2.9.0
 - [x] PDF ingestion for the RAG assistant (.txt/.md/.pdf, lazy pypdf, scan-skip warning) — v2.10.0
+- [x] **Engineering audit**: security fixes (ReDoS, path traversal, metric cardinality), buildable + CI-tested Docker image, self-healing RAG index, measured performance work, production API guards — v2.14.0
 - [ ] Fine-tuning a Persian BERT for sentiment analysis
 - [ ] Hyperparameter tuning with Optuna for the stock pipeline
 
@@ -290,6 +291,7 @@ Releases are tagged per milestone — see [CHANGELOG.md](CHANGELOG.md) and the
 
 | Tag | Scope |
 |---|---|
+| `v2.14.0` | **Engineering audit**: guardrail ReDoS + ticker path-traversal fixes, the Docker image builds again (CI builds and smoke-tests it), SMS train/serve skew fixed, self-healing RAG index, measured speed-ups (dense RAG 41×, BM25 46×, stock signal 10×), rate limiting / probes / batch SMS — see [the audit](docs/engineering-audit.md) |
 | `v2.8.0` | **New project: TinyGPT from scratch** — NumPy-only autograd engine + Persian char-level transformer, numerically gradient-checked (32 tests) — and matrix factorization (ALS/SVD) landing in the recommender with a real four-model MovieLens comparison |
 | `v2.7.0` | Golden set 30 → 100 QA pairs (corpus-grounded + paraphrase variants), per-question error analysis (notebook + failure families: rerank 0.81 → 0.92 with 0 regressions), dataset integrity tests + retrieval regression gate |
 | `v2.6.0` | True token streaming end-to-end (providers → pipeline.answer_stream → SSE with error events), tag-gated release automation (tests → changelog → release), ruff lint gate, py3.11–3.13 matrix, CITATION.cff |
