@@ -14,7 +14,9 @@ FROM python:3.12-slim AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /build
 
-COPY serving/requirements-docker.txt .
+# requirements-docker.txt includes requirements.txt (-r): both must be in the
+# build context's working directory or pip cannot resolve the include.
+COPY serving/requirements.txt serving/requirements-docker.txt ./
 # torch comes from the CPU-only index first: the image serves on CPU, and the
 # default PyPI wheel drags in multi-GB CUDA libraries via sentence-transformers.
 # NLTK corpora go inside the venv prefix (on NLTK's default search path):

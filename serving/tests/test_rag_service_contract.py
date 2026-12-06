@@ -102,6 +102,9 @@ def test_upstream_error_over_http_is_502_envelope(tmp_path: Path):
 
 
 def test_invalid_rag_configuration_is_503_with_hint(monkeypatch, isolated_import_state):
+    # needs the RAG package importable (numpy/requests); the lean job skips
+    pytest.importorskip("numpy")
+    pytest.importorskip("requests")
     repo_root = Path(__file__).resolve().parents[2]
     monkeypatch.setenv("RAG_EMBEDDING_BACKEND", "fake")
     monkeypatch.setenv("RAG_RETRIEVAL_MODE", "hybird")  # typo
