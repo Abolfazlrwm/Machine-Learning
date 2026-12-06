@@ -53,13 +53,20 @@ class SentenceTransformerEmbedder(BaseEmbedder):
         self.name = model_name
         self._model = SentenceTransformer(model_name, device=device)
         self._is_e5 = "e5" in model_name.lower()
+        self._dimension: int | None = None
 
     @property
     def dimension(self) -> int:
-        get_dim = getattr(self._model, "get_embedding_dimension", None)
-        if get_dim is None:
-            get_dim = self._model.get_sentence_embedding_dimension
-        return int(get_dim())
+        if self._dimension is None:
+            get_dim = getattr(self._model, "get_embedding_dimension", None)
+            if get_dim is None:
+                get_dim = self._model.get_sentence_embedding_dimension
+            declared = get_dim()
+            # Some models do not declare their output size (None): measure it.
+            self._dimension = int(declared) if declared is not None else int(
+                self._model.encode(["dimension probe"], convert_to_numpy=True).shape[1]
+            )
+        return self._dimension
 
     def embed(self, texts: list[str]) -> np.ndarray:
         if self._is_e5:
