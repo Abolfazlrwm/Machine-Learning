@@ -86,10 +86,12 @@ def run_comparison(
     for mode in MODES:
         config.retrieval_mode = mode
         pipeline = make_pipeline(config, embedder)
-        if rebuild or len(pipeline.store) == 0 or not pipeline.load_index():
-            pipeline.build_index()
-        # reuse the built index across modes (identical chunks & embeddings)
-        if mode == MODES[0]:
+        if shared_store is None:
+            # Build (or load) once: chunks and embeddings do not depend on the
+            # retrieval mode. The old condition `len(store) == 0` was always
+            # true for a fresh pipeline, so every mode re-embedded the corpus.
+            if rebuild or not pipeline.load_index():
+                pipeline.build_index()
             shared_store = pipeline.store
         else:
             pipeline.store = shared_store
