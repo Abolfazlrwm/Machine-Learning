@@ -99,3 +99,14 @@ def test_upstream_error_over_http_is_502_envelope(tmp_path: Path):
     assert resp.status_code == 502
     assert resp.json()["error"]["code"] == "UPSTREAM_ERROR"
     assert "internal.corp" not in resp.text
+
+
+def test_invalid_rag_configuration_is_503_with_hint(monkeypatch, isolated_import_state):
+    repo_root = Path(__file__).resolve().parents[2]
+    monkeypatch.setenv("RAG_EMBEDDING_BACKEND", "fake")
+    monkeypatch.setenv("RAG_RETRIEVAL_MODE", "hybird")  # typo
+    with pytest.raises(ServiceUnavailable) as excinfo:
+        RAGService(repo_root).ask("سلام")
+    assert "invalid RAG configuration" in excinfo.value.message
+    assert "retrieval_mode" in excinfo.value.message
+    assert "RAG_" in (excinfo.value.hint or "")

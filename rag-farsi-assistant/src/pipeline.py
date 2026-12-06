@@ -71,7 +71,9 @@ class RAGPipeline:
         store: VectorStore | None = None,
         llm: LLMProvider | None = None,
     ):
-        self.config = config
+        # Validate (and normalise, e.g. "BLOCK" -> "block") programmatic
+        # configs too — RAGConfig.from_env() already does this for env vars.
+        self.config = config.validate()
         self.config.ensure_dirs()
         self.embedder = embedder or create_embedder(
             config.embedding_backend,
