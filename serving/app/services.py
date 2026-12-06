@@ -120,8 +120,27 @@ class RAGService(BaseLazyService):
             )
         return ServiceStatus(True, f"index={has_index}, corpus={has_corpus}")
 
+    def ensure_ready(self) -> None:
+        """Probe availability first so a known-missing backend is a clean 503.
+
+        Without the probe every request re-ran a doomed import attempt.
+        """
+        if self._ready:
+            return
+        status = self.available()
+        if not status.available:
+            raise ServiceUnavailable(
+                f"RAG assistant unavailable: {status.detail}",
+                hint="build the index (python main.py build), install "
+                     "serving/requirements-docker.txt, or set "
+                     "RAG_EMBEDDING_BACKEND=fake for a smoke deployment",
+            )
+        super().ensure_ready()
+
     def _build(self) -> None:
-        sys.path.insert(0, str(self._project))
+        project = str(self._project)
+        if project not in sys.path:  # once — failed builds used to re-insert it per request
+            sys.path.insert(0, project)
         try:
             from src.config import RAGConfig  # noqa: E402  (path set above)
             from src.llm.factory import create_provider  # noqa: E402
@@ -134,12 +153,22 @@ class RAGService(BaseLazyService):
 
         try:
             config = RAGConfig.from_env()
+        except ValueError as exc:
+            raise ServiceUnavailable(
+                f"invalid RAG configuration: {exc}",
+                hint="fix the RAG_* environment variables (see rag-farsi-assistant/.env.example)",
+            ) from exc
+        try:
             config.ensure_dirs()
             self._retrieval_mode = config.retrieval_mode
             provider = None
             try:
                 provider = create_provider(config)
             except Exception:  # noqa: BLE001 - generation is optional
+                logger.warning(
+                    "LLM provider %r unavailable; serving extractive answers",
+                    config.provider, exc_info=True,
+                )
                 provider = None  # extractive fallback keeps the API useful
             pipeline = RAGPipeline(config, llm=provider)
             pipeline.ensure_index()
@@ -153,19 +182,32 @@ class RAGService(BaseLazyService):
                      "RAG_EMBEDDING_BACKEND=fake for a smoke deployment",
             ) from exc
 
+    @staticmethod
+    def _upstream_error(exc: Exception) -> UpstreamError:
+        """Wrap a provider failure without leaking its text to API clients.
+
+        Provider exceptions carry internal hostnames, URLs and sometimes
+        account details; the full exception goes to the server log, the
+        client gets the exception class and an actionable hint.
+        """
+        logger.warning("RAG generation failed", exc_info=exc)
+        return UpstreamError(
+            f"generation failed ({type(exc).__name__})",
+            hint="check the LLM provider (RAG_PROVIDER / Ollama / OpenAI key); "
+                 "details are in the server log",
+        )
+
     def ask(self, question: str, top_k: int | None = None) -> dict:
         """Return {question, answer, sources, retrieval_mode} — raises on failure."""
         self.ensure_ready()
-        assert self._pipeline is not None  # guaranteed by ensure_ready()
+        if self._pipeline is None:  # pragma: no cover - guaranteed by ensure_ready()
+            raise ServiceUnavailable("RAG pipeline failed to initialise")
         try:
             result = self._pipeline.answer(question, top_k=top_k)
         except ServiceUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - LLM/network failures land here
-            raise UpstreamError(
-                f"generation failed: {exc}",
-                hint="check the LLM provider (RAG_PROVIDER / Ollama / OpenAI key)",
-            ) from exc
+            raise self._upstream_error(exc) from exc
         return {
             "question": result.question,
             "answer": result.answer,
@@ -177,16 +219,19 @@ class RAGService(BaseLazyService):
     def ask_stream(self, question: str, top_k: int | None = None):
         """Yield the pipeline's streaming events as plain dicts.
 
-        Same failure contract as :meth:`ask`: missing backends raise
-        ``ServiceUnavailable`` before the first event, and LLM/network
-        failures surface as ``UpstreamError`` mid-stream — the router turns
-        that into an SSE ``error`` event instead of a dropped connection.
-        Token deltas pass through untouched; ``sources`` events have their
+        Same failure contract as :meth:`ask`. Callers that need a real HTTP
+        status for a missing backend must call :meth:`ensure_ready` *before*
+        starting the response (the router does): this is a generator, so
+        anything raised here surfaces only after the 200 is committed.
+        LLM/network failures surface as ``UpstreamError`` mid-stream — the
+        router turns that into an SSE ``error`` event instead of a dropped
+        connection. ``sources`` events have their
         :class:`~src.pipeline.Source` dataclasses converted to dicts so the
         events are JSON-serialisable all the way to the wire.
         """
         self.ensure_ready()
-        assert self._pipeline is not None  # guaranteed by ensure_ready()
+        if self._pipeline is None:  # pragma: no cover - guaranteed by ensure_ready()
+            raise ServiceUnavailable("RAG pipeline failed to initialise")
         try:
             for event in self._pipeline.answer_stream(question, top_k=top_k):
                 if event["type"] == "sources":
@@ -196,10 +241,7 @@ class RAGService(BaseLazyService):
         except ServiceUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - LLM/network failures land here
-            raise UpstreamError(
-                f"generation failed: {exc}",
-                hint="check the LLM provider (RAG_PROVIDER / Ollama / OpenAI key)",
-            ) from exc
+            raise self._upstream_error(exc) from exc
 
 
 # --------------------------------------------------------------------- SMS

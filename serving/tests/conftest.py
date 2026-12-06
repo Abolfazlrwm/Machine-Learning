@@ -34,6 +34,9 @@ class FakeRAG:
     def available(self) -> ServiceStatus:
         return ServiceStatus(True, "fake")
 
+    def ensure_ready(self) -> None:
+        """Mirror the real service's readiness hook (always ready)."""
+
     def ask(self, question: str, top_k: int | None = None) -> dict:
         self.calls += 1
         meta: dict = {
