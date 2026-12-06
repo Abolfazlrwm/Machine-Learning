@@ -57,7 +57,7 @@ subscription** for Docker/Gradio Spaces on free cpu-basic hardware
 | Project | Domain | Key techniques | Headline result |
 |---|---|---|---|
 | [`tiny-gpt-from-scratch`](tiny-gpt-from-scratch/) | Deep learning from scratch | **Reverse-mode autograd engine + decoder-only transformer + Adam, all raw NumPy** — no PyTorch/JAX; every primitive verified against numerical gradients; Persian char-level training | 249k params, 65 s CPU training (loss 4.89 → 1.22) · grad-check errors ~1e-10 · 46 tests |
-| [`rag-farsi-assistant`](rag-farsi-assistant/) | LLM / Retrieval (RAG) | Persian RAG: E5 embeddings + FAISS **fused with a from-scratch BM25 via RRF**, bilingual query expansion (Persian <-> English), exact + semantic (paraphrase-aware) answer cache, per-stage traces + **Prometheus metrics**, switchable dense/sparse/hybrid modes, **PDF ingestion** (.txt/.md/.pdf), re-rank stage (offline lexical / neural cross-encoder), **bilingual prompt-injection guardrails**, RAGAS-style eval suite, Ollama/OpenAI providers, Streamlit chat | **100-pair deterministic CI set**: re-rank lifts fake-backend hybrid Hit@1 0.81 → 0.92 (11 fixes, 0 regressions) · real-E5 re-measurement on all 100 pairs: hybrid Hit@1 0.96 / MRR 0.98 ([report](rag-farsi-assistant/evaluation/results/eval_report_e5_2026-12.md)) · 284 tests |
+| [`rag-farsi-assistant`](rag-farsi-assistant/) | LLM / Retrieval (RAG) | Persian RAG: E5 embeddings + FAISS **fused with a from-scratch BM25 via RRF**, bilingual query expansion (Persian <-> English), exact + semantic (paraphrase-aware) answer cache, per-stage traces + **Prometheus metrics**, switchable dense/sparse/hybrid modes, **PDF ingestion** (.txt/.md/.pdf), re-rank stage (offline lexical / neural cross-encoder), **bilingual prompt-injection guardrails**, RAGAS-style eval suite, Ollama/OpenAI providers, Streamlit chat | **100-pair deterministic CI set**: re-rank lifts fake-backend hybrid Hit@1 0.81 → 0.92 (11 fixes, 0 regressions) · real-E5 re-measurement on all 100 pairs: hybrid Hit@1 0.96 / MRR 0.98 ([report](rag-farsi-assistant/evaluation/results/eval_report_e5_2026-12.md)) · 285 tests |
 | [`ai-text-detector`](ai-text-detector/) | NLP classification | TF-IDF + stylometric features (sentence length variation, punctuation habits), Linear SVM vs NB vs LR | Accuracy 0.897 · F1 0.899 · ROC-AUC 0.964 |
 | [`recommender-system`](recommender-system/) | RecSys | User-based & item-based CF **and matrix factorization (ALS + truncated SVD) all from scratch** on MovieLens | Item-CF RMSE 0.875 · ALS 0.914 · 26 tests |
 | [`stock-movement-ml`](stock-movement-ml/) | Finance / time series | 20 technical indicators, walk-forward validation, leakage-free backtest with costs, Plotly dashboard | OOS ROC-AUC 0.53 (Random Forest), +25.45% on 696 out-of-sample days |
@@ -258,10 +258,10 @@ Projects include pytest suites (unit-level, network-free):
 ```bash
 # each line starts from the repository root
 (cd tiny-gpt-from-scratch && python -m pytest tests/ -q)  # 46 tests
-(cd rag-farsi-assistant   && python -m pytest tests/ -q)  # 284 tests
+(cd rag-farsi-assistant   && python -m pytest tests/ -q)  # 285 tests
 (cd recommender-system    && python -m pytest tests/ -q)  # 26 tests (MovieLens one skips offline)
 (cd stock-movement-ml     && python -m pytest tests/ -q)  # 28 tests
-(cd serving               && python -m pytest tests/ -q)  # 160 tests
+(cd serving               && python -m pytest tests/ -q)  # 163 tests
 (cd ai-text-detector      && python -m pytest tests/ -q)  # 6 tests
 (cd sms-spam              && python -m pytest tests/ -q)  # 9 tests
 make lint typecheck audit                                  # ruff · mypy · bandit + pip-audit

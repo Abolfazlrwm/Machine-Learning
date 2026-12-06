@@ -61,7 +61,7 @@ versions).
 
 ## Verification
 
-* 559 automated tests across the seven projects (was 326), including
+* 563 automated tests across the seven projects (was 327), including
   property tests, reference-implementation equivalence tests and an
   end-to-end run against a real uvicorn server.
 * Static gates: ruff over the whole tree, mypy on the serving layer *and*

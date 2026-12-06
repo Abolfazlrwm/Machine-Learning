@@ -27,7 +27,7 @@ serving/
 │   ├── services.py    # lazy RAG / SMS / stock services + registry
 │   ├── exceptions.py  # APIError -> 404/422/502/503 with stable codes
 │   └── routers/       # rag.py (ask + SSE), sms.py (single + batch), stock.py
-└── tests/             # 160 network-free tests (fakes, real artifacts, packaging)
+└── tests/             # 163 network-free tests (fakes, real artifacts, packaging)
 ```
 
 ## Endpoints
@@ -185,7 +185,7 @@ the paraphrases too (84% -> 96% hit rate in the first run).
 
 ```bash
 pip install -r serving/requirements-dev.txt
-cd serving && python -m pytest tests/ -q   # 160 tests: routes, SSE, auth, limits, probes,
+cd serving && python -m pytest tests/ -q   # 163 tests: routes, SSE, auth, limits, probes,
                                            # error envelope, real-artifact parity, packaging
 ```
 
