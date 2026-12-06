@@ -1,6 +1,6 @@
 # Runtime dependencies for the Persian RAG assistant
 # PDF ingestion — imported lazily, text-only installs work without it
-pypdf>=3.0
+pypdf>=7.2.0
 sentence-transformers>=6.3.0
 faiss-cpu>=1.16.0
 numpy>=2.5.5
