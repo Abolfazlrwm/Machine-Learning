@@ -4,6 +4,7 @@ from __future__ import annotations
 import hmac
 import logging
 import os
+import re
 import time
 import uuid
 
@@ -20,6 +21,35 @@ from .services import ServiceRegistry
 
 logger = logging.getLogger("serving")
 logging.basicConfig(level=os.environ.get("SERVING_LOG_LEVEL", "INFO"))
+
+# Metric label values must come from a *bounded* set — every distinct label
+# combination is a new time series held in memory forever. Request paths
+# that match no route and non-standard methods are client-controlled, so
+# they collapse into one sentinel value each instead of minting series.
+UNMATCHED_ROUTE = "<unmatched>"
+_KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+# Client-supplied X-Request-ID values are echoed in headers, logs and JSON
+# bodies; only accept a conservative token grammar, otherwise mint our own.
+_REQUEST_ID_RE = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+
+
+def _request_id(request: Request) -> str:
+    """The caller's X-Request-ID when well-formed, else a fresh UUID4 hex."""
+    supplied = request.headers.get("x-request-id", "")
+    return supplied if _REQUEST_ID_RE.fullmatch(supplied) else uuid.uuid4().hex
+
+
+def _method_label(method: str) -> str:
+    return method if method in _KNOWN_METHODS else "OTHER"
+
+
+def _loggable(value: str) -> str:
+    """Escape control characters (CR/LF/ESC...) in client-controlled log values.
+
+    ``scope["path"]`` is percent-decoded, so ``%0A`` in a URL arrives as a real
+    newline that could otherwise forge extra log lines.
+    """
+    return value.encode("unicode_escape").decode("ascii") if not value.isprintable() else value
 
 
 def _verify_api_key(api_key: str | None):
@@ -45,11 +75,14 @@ def _route_template(request: Request) -> str:
     ``scope["route"]`` (``/rag/ask``) while older versions expose the
     mounted one (``/v1/rag/ask``). Re-attach the URL prefix so metric
     labels do not depend on the installed FastAPI version.
+
+    Requests that matched no route get :data:`UNMATCHED_ROUTE` — never the
+    raw URL, which would let any client create unbounded label values.
     """
     route = request.scope.get("route")
     route_path = getattr(route, "path", None)
     if not route_path:
-        return request.url.path
+        return UNMATCHED_ROUTE
     url_path = request.url.path
     if url_path != route_path and url_path.endswith(route_path):
         return url_path[: len(url_path) - len(route_path)] + route_path
@@ -108,7 +141,7 @@ def create_app(
     @app.middleware("http")
     async def observe_request(request: Request, call_next):
         """Request ID + latency header + Prometheus metrics in one place."""
-        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        request_id = _request_id(request)
         request.state.request_id = request_id
         started = time.perf_counter()
         response = await call_next(request)
@@ -116,24 +149,25 @@ def create_app(
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Process-Time-Ms"] = f"{took_ms:.1f}"
         # Route template ("/v1/rag/ask") keeps label cardinality bounded;
-        # unmatched paths fall back to the raw path.
+        # unmatched paths and unknown methods map to fixed sentinels.
         route = _route_template(request)
+        method = _method_label(request.method)
         if metrics_reg is not None:
             metrics_reg.inc(
                 "http_requests",
-                method=request.method,
+                method=method,
                 path=route,
                 status=str(response.status_code),
             )
             metrics_reg.observe(
                 "http_request_duration_seconds",
                 took_ms / 1000.0,
-                method=request.method,
+                method=method,
                 path=route,
             )
         logger.info(
             "[%s] %s %s -> %s (%.1f ms)",
-            request_id[:8], request.method, request.url.path,
+            request_id[:8], method, _loggable(request.url.path),
             response.status_code, took_ms,
         )
         return response
