@@ -5,6 +5,15 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 
 
+class ProviderError(RuntimeError):
+    """The provider answered, but not with a usable completion.
+
+    Raised for in-band stream errors (an Ollama ``{"error": ...}`` record,
+    an OpenAI-style error event) and empty completions — cases that used to
+    end the stream silently and get cached as if the answer were complete.
+    """
+
+
 class LLMProvider(ABC):
     """A thin wrapper around any chat-capable LLM backend."""
 

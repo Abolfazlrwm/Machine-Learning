@@ -12,7 +12,7 @@ import json
 
 import pytest
 import requests
-from src.llm.base import LLMProvider
+from src.llm.base import LLMProvider, ProviderError
 from src.llm.ollama_provider import OllamaProvider
 from src.llm.openai_provider import OpenAIProvider
 
@@ -48,12 +48,27 @@ class FakeStreamResponse:
 
     def __init__(self, lines: list[str]):
         self._lines = lines
+        self.closed = False
 
     def raise_for_status(self) -> None:
         pass
 
     def iter_lines(self, decode_unicode: bool = True):
         return iter(self._lines)
+
+    def close(self) -> None:
+        self.closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()
+
+
+def patch_post(monkeypatch, fake_post) -> None:
+    """Providers post through a pooled ``requests.Session``; intercept there."""
+    monkeypatch.setattr(requests.Session, "post", lambda self, url, **kw: fake_post(url, **kw))
 
 
 class FailingResponse(FakeStreamResponse):
@@ -92,7 +107,7 @@ def test_openai_stream_parses_sse_deltas(monkeypatch):
         seen["payload"] = kwargs["json"]
         return FakeStreamResponse(sse_lines)
 
-    monkeypatch.setattr(requests, "post", fake_post)
+    patch_post(monkeypatch, fake_post)
     provider = OpenAIProvider(api_key="test-key", base_url="http://fake/v1")
 
     deltas = list(provider.stream(SYSTEM, USER))
@@ -104,7 +119,7 @@ def test_openai_stream_parses_sse_deltas(monkeypatch):
 
 
 def test_openai_stream_surfaces_http_errors(monkeypatch):
-    monkeypatch.setattr(requests, "post", lambda url, **kw: FailingResponse([]))
+    patch_post(monkeypatch, lambda url, **kw: FailingResponse([]))
     provider = OpenAIProvider(api_key="test-key", base_url="http://fake/v1")
     with pytest.raises(requests.HTTPError):
         list(provider.stream(SYSTEM, USER))
@@ -122,7 +137,7 @@ def test_ollama_stream_parses_ndjson_deltas(monkeypatch):
         assert kwargs["json"]["stream"] is True
         return FakeStreamResponse(ndjson_lines)
 
-    monkeypatch.setattr(requests, "post", fake_post)
+    patch_post(monkeypatch, fake_post)
     provider = OllamaProvider(base_url="http://localhost:11434", model="llama3.1")
 
     deltas = list(provider.stream(SYSTEM, USER))
@@ -131,7 +146,136 @@ def test_ollama_stream_parses_ndjson_deltas(monkeypatch):
 
 
 def test_ollama_stream_surfaces_http_errors(monkeypatch):
-    monkeypatch.setattr(requests, "post", lambda url, **kw: FailingResponse([]))
+    patch_post(monkeypatch, lambda url, **kw: FailingResponse([]))
     provider = OllamaProvider(base_url="http://localhost:11434", model="llama3.1")
     with pytest.raises(requests.HTTPError):
         list(provider.stream(SYSTEM, USER))
+
+
+# ------------------------------------------------------ robustness (2026-12 audit)
+def test_openai_stream_skips_chunks_without_choices(monkeypatch):
+    # Azure OpenAI opens with a content-filter chunk whose `choices` is []
+    # and include_usage ends with a usage-only chunk: both used to raise
+    # IndexError mid-stream.
+    lines = [
+        'data: {"choices": [], "prompt_filter_results": [{"prompt_index": 0}]}',
+        'data: {"choices": [{"delta": {"content": "سلام"}}]}',
+        'data: {"choices": [], "usage": {"total_tokens": 9}}',
+        "data: [DONE]",
+    ]
+    patch_post(monkeypatch, lambda url, **kw: FakeStreamResponse(lines))
+    provider = OpenAIProvider(api_key="k", base_url="http://fake/v1")
+    assert list(provider.stream(SYSTEM, USER)) == ["سلام"]
+
+
+def test_openai_stream_error_event_raises(monkeypatch):
+    lines = [
+        'data: {"choices": [{"delta": {"content": "part"}}]}',
+        'data: {"error": {"message": "overloaded", "type": "server_error"}}',
+    ]
+    patch_post(monkeypatch, lambda url, **kw: FakeStreamResponse(lines))
+    stream = OpenAIProvider(api_key="k", base_url="http://fake/v1").stream(SYSTEM, USER)
+    assert next(stream) == "part"
+    with pytest.raises(ProviderError, match="overloaded"):
+        next(stream)
+
+
+def test_ollama_error_record_raises_instead_of_truncating(monkeypatch):
+    lines = [
+        json.dumps({"message": {"content": "part"}, "done": False}),
+        json.dumps({"error": "model runner has unexpectedly stopped"}),
+    ]
+    patch_post(monkeypatch, lambda url, **kw: FakeStreamResponse(lines))
+    stream = OllamaProvider().stream(SYSTEM, USER)
+    assert next(stream) == "part"
+    with pytest.raises(ProviderError, match="unexpectedly stopped"):
+        next(stream)
+
+
+@pytest.mark.parametrize("make_provider, lines", [
+    (lambda: OpenAIProvider(api_key="k", base_url="http://fake/v1"),
+     ['data: {"choices": [{"delta": {"content": "a"}}]}',
+      'data: {"choices": [{"delta": {"content": "b"}}]}']),
+    (lambda: OllamaProvider(),
+     [json.dumps({"message": {"content": "a"}}), json.dumps({"message": {"content": "b"}})]),
+], ids=["openai", "ollama"])
+def test_stream_closes_the_response_when_the_consumer_stops(monkeypatch, make_provider, lines):
+    response = FakeStreamResponse(lines)
+    patch_post(monkeypatch, lambda url, **kw: response)
+    stream = make_provider().stream(SYSTEM, USER)
+    next(stream)
+    stream.close()  # e.g. the HTTP client disconnected mid-answer
+    assert response.closed
+
+
+class _JSONResponse(FakeStreamResponse):
+    def __init__(self, body: dict):
+        super().__init__([])
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+def test_openai_generate_rejects_empty_completion(monkeypatch):
+    body = {"choices": [{"message": {"content": None}, "finish_reason": "content_filter"}]}
+    patch_post(monkeypatch, lambda url, **kw: _JSONResponse(body))
+    with pytest.raises(ProviderError, match="content_filter"):
+        OpenAIProvider(api_key="k", base_url="http://fake/v1").generate(SYSTEM, USER)
+
+
+def test_ollama_generate_surfaces_error_body(monkeypatch):
+    patch_post(monkeypatch, lambda url, **kw: _JSONResponse({"error": "model not found"}))
+    with pytest.raises(ProviderError, match="model not found"):
+        OllamaProvider().generate(SYSTEM, USER)
+
+
+def test_providers_reuse_keep_alive_connections():
+    """N calls through one provider open one TCP connection, not N."""
+    import http.server
+    import threading
+
+    connections = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # keep-alive
+
+        def setup(self):
+            connections.append(self.client_address)
+            super().setup()
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            body = json.dumps({"message": {"content": "ok"}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):  # keep test output quiet
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        provider = OllamaProvider(base_url=f"http://127.0.0.1:{server.server_port}")
+        for _ in range(5):
+            assert provider.generate(SYSTEM, USER) == "ok"
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert len(connections) == 1
+
+
+def test_ollama_is_available_requires_a_successful_status(monkeypatch):
+    class _Status(FakeStreamResponse):
+        def __init__(self, ok: bool):
+            super().__init__([])
+            self.ok = ok
+
+    monkeypatch.setattr(requests.Session, "get", lambda self, url, **kw: _Status(False))
+    assert OllamaProvider().is_available() is False
+    monkeypatch.setattr(requests.Session, "get", lambda self, url, **kw: _Status(True))
+    assert OllamaProvider().is_available() is True
