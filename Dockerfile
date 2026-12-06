@@ -9,11 +9,14 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /build
 
 COPY serving/requirements-docker.txt .
+# torch comes from the CPU-only index first: the image serves on CPU, and the
+# default PyPI wheel drags in multi-GB CUDA libraries via sentence-transformers.
 # NLTK corpora go inside the venv prefix (on NLTK's default search path):
 # the SMS service refuses to serve without them instead of silently
 # skipping the stop-word/lemmatiser steps the model was trained with.
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
+ && /opt/venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch \
  && /opt/venv/bin/pip install -r requirements-docker.txt \
  && /opt/venv/bin/python -m nltk.downloader -q -e -d /opt/venv/nltk_data stopwords wordnet
 
