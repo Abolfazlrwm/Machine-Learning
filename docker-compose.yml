@@ -21,9 +21,8 @@ services:
       - ./stock-movement-ml/data:/app/stock-movement-ml/data:ro
       - ./stock-movement-ml/models:/app/stock-movement-ml/models:ro
       - ./stock-movement-ml/reports:/app/stock-movement-ml/reports:ro
-      # SMS artifact: produced by `python spam_classifier.py --train spam.csv`
-      # (create the file first, or remove this line to serve RAG/stock only)
-      - ./sms-spam/spam_classifier.pkl:/app/sms-spam/spam_classifier.pkl:ro
+      # The SMS model (sms-spam/artifacts/spam_classifier.pkl) and its NLTK
+      # corpora are baked into the image — no volume needed.
 
   # ------------------------------------------------------------ Ollama
   # Local, free generation backend. Start with: docker compose --profile llm up

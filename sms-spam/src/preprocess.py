@@ -11,6 +11,25 @@ import string
 
 _lemmatizer = None
 _stop_words: set[str] | None = None
+_CORPORA = ("stopwords", "wordnet")
+
+
+def corpus_installed(name: str) -> bool:
+    """True when an NLTK corpus is installed, extracted *or* as its zip.
+
+    ``nltk.download("wordnet")`` leaves ``corpora/wordnet.zip`` in place, and
+    ``nltk.data.find("corpora/wordnet")`` does not see the zip — probing only
+    the directory form re-contacted the NLTK index on every cold start.
+    """
+    import nltk
+
+    for resource in (f"corpora/{name}", f"corpora/{name}.zip"):
+        try:
+            nltk.data.find(resource)
+            return True
+        except LookupError:
+            continue
+    return False
 
 
 def ensure_nltk() -> None:
@@ -22,10 +41,8 @@ def ensure_nltk() -> None:
     from nltk.corpus import stopwords
     from nltk.stem import WordNetLemmatizer
 
-    for pkg in ("stopwords", "wordnet"):
-        try:
-            nltk.data.find(f"corpora/{pkg}")
-        except LookupError:
+    for pkg in _CORPORA:
+        if not corpus_installed(pkg):
             nltk.download(pkg, quiet=True)
     _lemmatizer = WordNetLemmatizer()
     _stop_words = set(stopwords.words("english"))

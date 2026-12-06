@@ -7,3 +7,6 @@ pandas>=3.1.1
 scikit-learn>=1.9.1
 xgboost>=3.4.1
 joblib>=1.3.0
+# SMS preprocessing (stop words + WordNet lemmatiser) — corpora are baked
+# into the image at build time, see the Dockerfiles.
+nltk>=3.10.4
