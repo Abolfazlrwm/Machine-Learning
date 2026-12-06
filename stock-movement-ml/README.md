@@ -89,6 +89,15 @@ position change):
 | Market exposure | 33.3% | 100% |
 | Position changes | 142 | 1 |
 
+> **Reproduction check (2026-12-07).** A fresh run of the same command
+> (`python main.py --ticker AAPL --start 2018-01-01 --end 2025-01-01`) with
+> current library versions selected the same model and reproduced the
+> walk-forward picture — Random Forest mean ROC-AUC **0.534**, buy & hold
+> +50.41% — while the strategy returned **+23.72%** (Sharpe 0.50, 146
+> position changes) instead of +25.45%. Yahoo's auto-adjusted prices are
+> revised over time and tree ensembles are sensitive to such small input
+> changes; the conclusion below does not move.
+
 ### What this actually tells you
 
 - Mean walk-forward accuracy ≈ 0.48–0.50 and ROC-AUC ≈ 0.53: daily direction

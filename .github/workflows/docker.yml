@@ -1,0 +1,82 @@
+name: Docker
+
+# Builds the serving image and smoke-tests the running container whenever
+# something that ends up inside it changes — the Dockerfiles were otherwise
+# never built in CI.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "serving/**"
+      - "rag-farsi-assistant/src/**"
+      - "rag-farsi-assistant/data/**"
+      - "sms-spam/**"
+      - "stock-movement-ml/src/**"
+      - ".github/workflows/docker.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "serving/**"
+      - "rag-farsi-assistant/src/**"
+      - "rag-farsi-assistant/data/**"
+      - "sms-spam/**"
+      - "stock-movement-ml/src/**"
+      - ".github/workflows/docker.yml"
+  schedule:
+    - cron: "0 3 * * 1"  # weekly: catch base-image / dependency drift
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke:
+    name: Build API image + container smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build -t ml-portfolio-api:ci .
+
+      - name: Heavy stack is importable and CPU-only
+        run: |
+          docker run --rm --entrypoint python ml-portfolio-api:ci -c "
+          import faiss, nltk, sentence_transformers, sklearn, torch
+          assert torch.version.cuda is None, 'expected the CPU-only torch build'
+          # runs as the image's non-root user: corpora must be readable by it
+          for c in ('stopwords', 'wordnet'):
+              nltk.data.find('corpora/' + c)
+          from nltk.corpus import stopwords, wordnet
+          assert stopwords.words('english') and wordnet.synsets('dog')
+          print('torch', torch.__version__, '| sklearn', sklearn.__version__, '| ok')
+          "
+          docker image inspect ml-portfolio-api:ci --format 'image size: {{.Size}} bytes'
+
+      - name: Smoke-test the running container
+        run: |
+          # fake embeddings = no model download; no OpenAI key = extractive answers
+          docker run -d --name api -p 8000:8000 \
+            -e RAG_EMBEDDING_BACKEND=fake -e RAG_PROVIDER=openai ml-portfolio-api:ci
+          for i in $(seq 1 60); do
+            curl -fsS localhost:8000/v1/health/live && break
+            sleep 2
+          done
+          curl -fsS localhost:8000/v1/health
+          curl -fsS localhost:8000/v1/health/ready
+          # model + NLTK corpora are baked in: a real classification must work
+          curl -fsS -X POST localhost:8000/v1/sms/classify \
+            -H 'content-type: application/json' \
+            -d '{"text": "WINNER! claim your free cash prize now"}' | tee sms.json
+          grep -q '"label":"spam"' sms.json
+          curl -fsS -X POST localhost:8000/v1/rag/ask \
+            -H 'content-type: application/json' \
+            -d '{"question": "بیش‌برازش چیست؟"}' | head -c 300
+
+      - name: Container logs
+        if: always()
+        run: docker logs api 2>&1 | tail -n 100 || true

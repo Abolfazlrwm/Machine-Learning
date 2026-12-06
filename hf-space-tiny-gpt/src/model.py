@@ -176,14 +176,26 @@ class TinyGPT(Module):
 
     def sample(self, prompt: list[int], n_new: int, temperature: float = 0.8,
                top_k: int | None = None, rng: np.random.Generator | None = None) -> list[int]:
-        """Autoregressive sampling — pure NumPy, no graph needed."""
+        """Autoregressive sampling — pure NumPy, no graph needed.
+
+        ``top_k`` larger than the vocabulary means "no truncation" (it used to
+        index past the sorted logits and crash); ``None``/``0`` disables it.
+        An empty prompt has no position to condition on and is rejected with
+        a clear error instead of a NumPy reduction failure.
+        """
+        if not len(prompt):
+            raise ValueError("prompt must contain at least one token (all characters "
+                             "may have been outside the tokenizer vocabulary)")
+        if top_k is not None and top_k < 0:
+            raise ValueError("top_k must be >= 0 (0 or None disables it)")
         rng = rng or np.random.default_rng(0)
         tokens = list(prompt)
         for _ in range(n_new):
-            window = np.array(tokens[-self.max_t:]).reshape(1, -1)
+            window = np.array(tokens[-self.max_t:], dtype=np.int64).reshape(1, -1)
             logits = self(window).data[0, -1] / max(temperature, 1e-6)
             if top_k:
-                cutoff = np.sort(logits)[-top_k]
+                k = min(int(top_k), logits.shape[-1])
+                cutoff = np.sort(logits)[-k]
                 logits = np.where(logits < cutoff, -1e9, logits)
             probs = np.exp(logits - logits.max())
             probs /= probs.sum()

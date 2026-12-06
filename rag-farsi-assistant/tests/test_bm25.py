@@ -71,3 +71,55 @@ class TestBM25:
             pass
         else:
             raise AssertionError("b outside [0,1] must raise")
+
+
+# ----------------------------------------------- inverted index == textbook BM25
+def _reference_scores(corpus, query, k1, b):
+    """Naive per-document BM25 straight from the formula (float64)."""
+    import math
+    from collections import Counter
+
+    from src.bm25 import tokenize
+
+    docs = [Counter(tokenize(text)) for text in corpus]
+    lengths = [sum(d.values()) for d in docs]
+    n = len(docs)
+    avgdl = sum(lengths) / n if n else 0.0
+    out = [0.0] * n
+    if not avgdl:
+        return out
+    for term in set(tokenize(query)):
+        df = sum(1 for d in docs if term in d)
+        if not df:
+            continue
+        idf = math.log(1.0 + (n - df + 0.5) / (df + 0.5))
+        for i, d in enumerate(docs):
+            tf = d.get(term, 0)
+            if tf:
+                out[i] += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * lengths[i] / avgdl))
+    return out
+
+
+def test_inverted_index_matches_the_reference_formula():
+    import random
+
+    import numpy as np
+
+    rng = random.Random(11)
+    vocab = ["".join(rng.choice("ابپتجچخدرزسشabc") for _ in range(rng.randint(1, 5)))
+             for _ in range(300)]
+    for _ in range(60):
+        corpus = [" ".join(rng.choices(vocab, k=rng.randint(0, 50)))
+                  for _ in range(rng.randint(1, 80))]
+        k1, b = rng.uniform(0.0, 3.0), rng.uniform(0.0, 1.0)
+        index = BM25Okapi(corpus, k1=k1, b=b)
+        for _ in range(5):
+            query = " ".join(rng.choices(vocab, k=rng.randint(1, 6)))
+            np.testing.assert_allclose(
+                index.scores(query), _reference_scores(corpus, query, k1, b), rtol=1e-12
+            )
+
+
+def test_ties_break_deterministically_by_document_order():
+    corpus = ["یادگیری ماشین", "یادگیری ماشین", "شبکه عصبی"]
+    assert [i for i, _ in BM25Okapi(corpus).search("یادگیری", 3)] == [0, 1]

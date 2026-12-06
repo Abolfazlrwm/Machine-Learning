@@ -32,8 +32,14 @@ def split_text(text: str, chunk_size: int = 700, chunk_overlap: int = 150) -> li
 
     The splitter works bottom-up: paragraphs -> sentences -> characters.
     Consecutive chunks share ``chunk_overlap`` characters so that answers
-    spanning a boundary are still retrievable as a whole.
+    spanning a boundary are still retrievable as a whole — *up to* that
+    many characters: the overlap tail is trimmed whenever carrying all of
+    it would push the next chunk past ``chunk_size`` (the size bound wins).
     """
+    if chunk_size < 1:
+        raise ValueError("chunk_size must be >= 1")  # 0 used to loop forever
+    if chunk_overlap < 0:
+        raise ValueError("chunk_overlap must be >= 0")  # negative skipped text
     if chunk_size < 2 * chunk_overlap:
         raise ValueError("chunk_size must be at least 2x chunk_overlap")
     text = text.strip()
@@ -69,6 +75,10 @@ def split_text(text: str, chunk_size: int = 700, chunk_overlap: int = 150) -> li
                     break
                 tail.insert(0, prev)
                 tail_len += len(prev) + 1
+            # Never let the overlap carry the next chunk past chunk_size:
+            # drop the oldest tail pieces until tail + space + piece fits.
+            while tail and sum(len(p) for p in tail) + len(tail) + len(piece) > chunk_size:
+                tail.pop(0)
             current = tail.copy()
             current_len = sum(len(p) for p in current) + max(0, len(current) - 1)
             extra = len(piece) + (1 if current else 0)

@@ -16,14 +16,13 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from xgboost import XGBClassifier
-
 from src.backtest import backtest_strategy, walk_forward_validation
 from src.dashboard import make_dashboard
 from src.data_loader import load_data
 from src.evaluate import evaluate_models, get_feature_importance
 from src.features import calculate_technical_indicators, create_target
 from src.train import persist_models, split_data, train_models
+from xgboost import XGBClassifier
 
 REPORTS_DIR = Path("reports")
 

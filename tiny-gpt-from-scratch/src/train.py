@@ -36,6 +36,11 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1379)
     parser.add_argument("--log-every", type=int, default=50)
     args = parser.parse_args()
+    for name in ("steps", "lr", "batch", "block", "dim", "layers", "heads", "log_every"):
+        if getattr(args, name) <= 0:
+            parser.error(f"--{name.replace('_', '-')} must be > 0")
+    if args.dim % args.heads:
+        parser.error("--dim must be divisible by --heads")
 
     np.random.seed(args.seed)          # parameter init
     rng = np.random.default_rng(args.seed)  # batch + sampling randomness
@@ -45,6 +50,9 @@ def main() -> None:
     data = np.array(tok.encode(text), dtype=np.int64)
     split = int(0.95 * len(data))
     train_data, val_data = data[:split], data[split:]
+    if len(val_data) <= args.block + 1:
+        parser.error(f"--block {args.block} needs a corpus with > {args.block + 1} "
+                     f"validation characters (have {len(val_data)}); lower --block")
 
     model = TinyGPT(tok.vocab_size, dim=args.dim, n_layers=args.layers,
                     n_heads=args.heads, max_t=args.block)

@@ -6,7 +6,9 @@ text-only install keeps working).
 """
 from __future__ import annotations
 
+import hashlib
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,10 +50,17 @@ def load_documents(data_dir: str | Path) -> list[Document]:
     if not data_dir.exists():
         raise FileNotFoundError(f"Data directory not found: {data_dir}")
 
+    paths = [
+        path for path in sorted(data_dir.iterdir())
+        if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS
+    ]
+    # Chunk ids derive from doc ids, and retrieval fuses rankings by chunk id:
+    # `guide.md` + `guide.pdf` must not both become "guide" (their chunks
+    # would silently merge). Only colliding stems get the extension.
+    stem_counts = Counter(path.stem for path in paths)
+
     documents: list[Document] = []
-    for path in sorted(data_dir.iterdir()):
-        if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTENSIONS:
-            continue
+    for path in paths:
         if path.suffix.lower() == ".pdf":
             text = _read_pdf(path).strip()
             if not text:
@@ -65,10 +74,28 @@ def load_documents(data_dir: str | Path) -> list[Document]:
             text = path.read_text(encoding="utf-8").strip()
         if not text:
             continue
-        doc_id = path.stem
-        title = doc_id.replace("_", " ").replace("-", " ")
+        doc_id = path.stem if stem_counts[path.stem] == 1 else f"{path.stem}{path.suffix.lower()}"
+        title = path.stem.replace("_", " ").replace("-", " ")
         documents.append(Document(doc_id=doc_id, title=title, text=text, source=str(path)))
 
     if not documents:
         raise ValueError(f"No supported documents found in {data_dir} (.txt/.md/.pdf)")
     return documents
+
+
+def corpus_fingerprint(data_dir: str | Path) -> str:
+    """SHA-256 over the names and bytes of every file :func:`load_documents` reads.
+
+    Stored in the index manifest so an index built from a different corpus
+    (a file added, edited or removed) is detected and rebuilt instead of
+    silently answering from stale chunks.
+    """
+    data_dir = Path(data_dir)
+    digest = hashlib.sha256()
+    if data_dir.exists():
+        for path in sorted(data_dir.iterdir()):
+            if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                continue
+            digest.update(path.name.encode("utf-8") + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()

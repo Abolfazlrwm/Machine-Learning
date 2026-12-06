@@ -13,7 +13,9 @@ rag-farsi-assistant/.env
 stock-movement-ml/data/
 stock-movement-ml/models/
 stock-movement-ml/reports/
-sms-spam/spam_classifier.pkl
+# SMS: the committed model ships in the image; training data and tests do not
+sms-spam/data/
+sms-spam/tests/
 ai-text-detector/data/
 ai-text-detector/models/
 recommender-system/data/

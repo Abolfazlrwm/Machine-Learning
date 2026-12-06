@@ -71,8 +71,9 @@ lexical query ──► BM25 (from scratch) ────────────
 ```bash
 pip install -r requirements.txt
 
-# 1) build the vector index from data/
+# 1) build the vector index from data/ (RAG_* env vars apply; flags override)
 python main.py build
+python main.py build --if-stale   # no-op when the stored index is current
 
 # 2) ask a question (CLI)
 python main.py ask "بیش‌برازش چیست و چطور با آن مقابله می‌شود؟"
@@ -196,6 +197,11 @@ Reciprocal Rank Fusion exists for. Fusing the two rankings recovers both
 (Hit@1 0.933 → **0.967**, MRR 0.967 → **0.983**), so `hybrid` is the default
 retrieval mode.
 
+> Re-measured on 2026-12-07 with the current toolchain (sentence-transformers 6.3,
+> transformers 5.26, torch 2.15 CPU): hybrid stays the best mode — Hit@1 **0.96**,
+> MRR **0.98** over all 100 pairs (0.9333 / 0.9667 on the original 30). See
+> [`eval_report_e5_2026-12.md`](evaluation/results/eval_report_e5_2026-12.md).
+
 The same harness also reports **nDCG@k** and a `hybrid+rerank` column: the
 hybrid candidates passed through the offline `LexicalReranker`. On the
 current **100-pair CI-reproducible baseline**
@@ -249,8 +255,18 @@ contain «نادیده» stay below the threshold — pinned by tests.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests/ -q     # 183 tests, no network / no model downloads
+python -m pytest tests/ -q     # 285 tests, no network / no model downloads
 ```
+
+**Index integrity.** The persisted index carries a manifest (embedding
+model, dimension, chunk settings and a SHA-256 of the corpus). Loading an
+index whose manifest no longer matches — another embedding model, an
+edited document, new chunk settings, a torn write — triggers an automatic
+rebuild instead of silently retrieving with stale vectors; `python main.py
+info` explains why an index is stale. All `RAG_*` settings are validated
+at startup (e.g. `RAG_GUARDRAILS=BLOCK` is normalised to `block`; an
+unknown retrieval mode or `RAG_CHUNK_SIZE=0` fails with a message naming
+the setting).
 
 Covers: chunk size & overlap guarantees, determinism and normalisation of
 embeddings, FAISS/numpy store round-trips, MMR de-duplication, prompt

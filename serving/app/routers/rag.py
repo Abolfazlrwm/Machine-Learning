@@ -84,6 +84,13 @@ def ask(payload: AskRequest, request: Request):
     started = time.perf_counter()
 
     if payload.stream:
+        # Readiness must be settled *before* the 200 + event-stream headers
+        # are committed: a missing backend is a 503 the client (and any
+        # proxy or health tooling) can see, not an `error` event inside a
+        # successful response. Mid-stream failures still use SSE events.
+        ensure_ready = getattr(registry.rag, "ensure_ready", None)
+        if callable(ensure_ready):
+            ensure_ready()
         request_id = getattr(request.state, "request_id", "-")
         return StreamingResponse(
             _ask_event_stream(

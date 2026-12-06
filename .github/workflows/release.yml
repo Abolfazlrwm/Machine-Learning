@@ -8,12 +8,13 @@ on:
   push:
     tags: ["v*"]
 
+# Least privilege: read-only by default, write only where the release is made.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test-tag:
-    name: Tests on tagged commit
+    name: Tests on tagged commit (every project)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,19 +27,40 @@ jobs:
         # + mock LLM, no heavy sentence-transformers/torch stack needed.
         run: |
           python -m pip install --upgrade pip
-          pip install numpy requests pytest pypdf
+          pip install numpy requests pytest pypdf faiss-cpu ruff
           pip install -r serving/requirements-dev.txt
+          pip install pandas "scikit-learn<1.10" scipy joblib nltk xgboost yfinance matplotlib plotly
+          python -m nltk.downloader -q stopwords wordnet
+      - name: Lint (whole tree)
+        run: ruff check .
       - name: RAG assistant tests
         working-directory: rag-farsi-assistant
         run: python -m pytest tests/ -q
       - name: Serving API tests
         working-directory: serving
         run: python -m pytest tests/ -q
+      - name: TinyGPT tests
+        working-directory: tiny-gpt-from-scratch
+        run: python -m pytest tests/ -q
+      - name: Recommender tests
+        working-directory: recommender-system
+        run: python -m pytest tests/ -q
+      - name: AI text detector tests
+        working-directory: ai-text-detector
+        run: python -m pytest tests/ -q
+      - name: SMS spam tests
+        working-directory: sms-spam
+        run: python -m pytest tests/ -q
+      - name: Stock pipeline tests
+        working-directory: stock-movement-ml
+        run: python -m pytest tests/ -q
 
   github-release:
     name: Publish GitHub release
     needs: test-tag
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -11,7 +11,8 @@ def test_root_lists_api_surface(client):
     assert body["name"] == "ML Portfolio API"
     assert body["version"] == __version__
     assert set(body["endpoints"]) == {
-        "/v1/rag/ask", "/v1/sms/classify", "/v1/stock/signal", "/v1/metrics"
+        "/v1/rag/ask", "/v1/sms/classify", "/v1/sms/classify/batch",
+        "/v1/stock/signal", "/v1/metrics", "/v1/health/live", "/v1/health/ready",
     }
     assert body["health"] == "/v1/health"
 

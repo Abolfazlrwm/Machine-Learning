@@ -40,3 +40,10 @@ class NotFound(APIError):
 
     status_code = 404
     code = "NOT_FOUND"
+
+
+class InvalidInput(APIError):
+    """A request value is syntactically invalid (e.g. a malformed ticker)."""
+
+    status_code = 422
+    code = "INVALID_INPUT"

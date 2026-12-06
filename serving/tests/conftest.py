@@ -34,6 +34,9 @@ class FakeRAG:
     def available(self) -> ServiceStatus:
         return ServiceStatus(True, "fake")
 
+    def ensure_ready(self) -> None:
+        """Mirror the real service's readiness hook (always ready)."""
+
     def ask(self, question: str, top_k: int | None = None) -> dict:
         self.calls += 1
         meta: dict = {
@@ -120,6 +123,13 @@ class FakeSMS:
         return {
             "label": "spam" if spammy else "ham",
             "probability_spam": 0.9312 if spammy else 0.0210,
+            "model_version": "fake-tfidf-logreg",
+        }
+
+    def classify_batch(self, texts: list[str]) -> dict:
+        results = [self.classify(text) for text in texts]
+        return {
+            "results": [{k: r[k] for k in ("label", "probability_spam")} for r in results],
             "model_version": "fake-tfidf-logreg",
         }
 

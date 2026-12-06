@@ -36,7 +36,8 @@ it says so ("I can't answer from these documents") instead of improvising.
 | Measurement | Result |
 |---|---|
 | Functional gate: **100 golden Persian questions** over the 6-document corpus | re-rank lifts hybrid **Hit@1 0.81 → 0.92** (11 targeted fixes, 0 regressions) |
-| Real-embedding headline (multilingual E5, pre-v2.7.0 30-pair set) | hybrid **Hit@1 0.9667**, **MRR 0.9833** |
+| Real-embedding re-measurement (multilingual E5, all 100 pairs, 2026-12-07) | hybrid **Hit@1 0.96**, **MRR 0.98** — [report](evaluation/results/eval_report_e5_2026-12.md) |
+| Historical real-embedding headline (pre-v2.7.0 30-pair set, 2026-11-05 toolchain) | hybrid Hit@1 0.9667, MRR 0.9833 (the same 30 questions score 0.9333 / 0.9667 on the 2026-12 toolchain) |
 | Test suite | **188 unit/integration tests** — green locally and in CI (py3.11–3.13) |
 
 Sources of truth: `evaluation/results/eval_report.md`, `docs/rag/evaluation.md`

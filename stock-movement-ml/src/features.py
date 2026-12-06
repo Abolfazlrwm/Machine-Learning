@@ -1,5 +1,5 @@
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 # Columns used as model input. Kept in one place so features.py, train.py
 # and backtest.py never drift apart.

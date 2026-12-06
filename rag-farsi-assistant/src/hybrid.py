@@ -172,10 +172,10 @@ class HybridRetriever:
         tr.note("bm25_candidates", len(sparse_hits))
 
         if self.mode == "sparse":
-            results = [
+            sparse_results = [
                 RetrievalResult(chunk_list[i], score) for i, score in sparse_hits[:k]
             ]
-            return self._apply_reranker(query, results, tr)
+            return self._apply_reranker(query, sparse_results, tr)
 
         # ---- hybrid: rank-based fusion of the two candidate lists ----
         with tr.span("dense"):
@@ -191,13 +191,10 @@ class HybridRetriever:
         with tr.span("rrf"):
             fused = rrf_fuse(rankings, rrf_k=self.rrf_k, top_k=k)
 
+        sparse_by_id = {chunk_list[i].chunk_id: (chunk_list[i], s) for i, s in sparse_hits}
         results: list[RetrievalResult] = []
         for chunk_id, _rrf_score in fused:
-            if chunk_id in dense_by_id:
-                chunk, score = dense_by_id[chunk_id]
-            else:
-                idx = next(i for i, _ in sparse_hits if chunk_list[i].chunk_id == chunk_id)
-                chunk, score = chunk_list[idx], dict(sparse_hits)[idx]
+            chunk, score = dense_by_id.get(chunk_id) or sparse_by_id[chunk_id]
             results.append(RetrievalResult(chunk, score))
         return self._apply_reranker(query, results, tr)
 

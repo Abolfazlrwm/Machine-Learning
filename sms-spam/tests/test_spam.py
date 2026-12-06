@@ -85,3 +85,37 @@ def test_train_predict_roundtrip(tmp_path: Path) -> None:
 def test_predict_without_model_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="train first"):
         predict_message("hello", tmp_path / "missing.pkl")
+
+
+# ------------------------------------------------------------ committed artifact
+ARTIFACT = Path(__file__).resolve().parent.parent / "artifacts" / "spam_classifier.pkl"
+DATASET = Path(__file__).resolve().parent.parent / "data" / "spam.csv"
+
+
+def test_committed_artifact_provenance_is_consistent() -> None:
+    """The sidecar must describe the exact committed bytes and dataset."""
+    import hashlib
+    import json
+
+    from train import provenance_path
+
+    meta = json.loads(provenance_path(ARTIFACT).read_text(encoding="utf-8"))
+    assert meta["artifact_sha256"] == hashlib.sha256(ARTIFACT.read_bytes()).hexdigest()
+    assert meta["dataset_sha256"] == hashlib.sha256(DATASET.read_bytes()).hexdigest()
+    # the headline numbers in the README come from this artifact
+    assert meta["metrics"]["accuracy"] >= 0.97
+    assert meta["metrics"]["roc_auc"] >= 0.98
+
+
+def test_training_writes_provenance(tmp_path: Path) -> None:
+    import json
+
+    from train import provenance_path
+
+    csv = _synthetic_csv(tmp_path)
+    model_out = tmp_path / "artifacts" / "model.pkl"
+    metrics = train_model(csv, model_out=model_out)
+    meta = json.loads(provenance_path(model_out).read_text(encoding="utf-8"))
+    assert meta["artifact"] == "model.pkl"
+    assert meta["metrics"]["accuracy"] == round(metrics["accuracy"], 4)
+    assert meta["sklearn_version"]

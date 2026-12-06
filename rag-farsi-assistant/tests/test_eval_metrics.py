@@ -113,3 +113,25 @@ def test_evaluate_generation_on_pipeline(pipeline):
     assert 0.0 <= report["context_recall"] <= 1.0
     assert report["faithfulness"] >= 0.0
     assert report["rows"][0]["question"] == "بیش‌برازش چیست؟"
+
+
+
+def test_mode_comparison_builds_the_index_once(config, fake_embedder, monkeypatch):
+    """--compare used to re-embed the whole corpus once per retrieval mode."""
+    import evaluate
+    from src.pipeline import RAGPipeline
+
+    builds = []
+    real_build = RAGPipeline.build_index
+
+    def counting_build(self):
+        builds.append(self.config.retrieval_mode)
+        return real_build(self)
+
+    monkeypatch.setattr(RAGPipeline, "build_index", counting_build)
+    monkeypatch.setattr(evaluate, "load_pairs", lambda: [
+        {"question": "بیش‌برازش چیست؟", "expected_doc": "ml_basics.txt"},
+    ])
+    per_mode = evaluate.run_comparison(config, fake_embedder, rebuild=False, rerank=True)
+    assert len(builds) == 1
+    assert set(per_mode) == {"dense", "sparse", "hybrid", "hybrid+rerank"}

@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-
 from src.backtest import (
     backtest_strategy,
     walk_forward_splits,

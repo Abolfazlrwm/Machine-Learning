@@ -19,8 +19,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SPACE_DIR = ROOT / "hf-space-serving"
 
-# What the Dockerfile COPYs — keep in sync with it.
+# What the Dockerfile COPYs — enforced by serving/tests/test_packaging.py.
 COPY_SET = [
+    ("serving/requirements.txt", "serving/requirements.txt"),
+    ("serving/requirements-docker.txt", "serving/requirements-docker.txt"),
     ("serving/__init__.py", "serving/__init__.py"),
     ("serving/app", "serving/app"),
     ("rag-farsi-assistant/src", "rag-farsi-assistant/src"),

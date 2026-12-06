@@ -19,11 +19,11 @@ import numpy as np
 import pandas as pd
 
 try:
+    from .evaluate import evaluate_models
     from .features import FEATURE_COLUMNS
-    from .evaluate import evaluate_models, get_feature_importance
 except ImportError:  # allows running this file directly
+    from evaluate import evaluate_models
     from features import FEATURE_COLUMNS
-    from evaluate import evaluate_models, get_feature_importance
 
 
 # --------------------------------------------------------------------- folds

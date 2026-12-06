@@ -44,7 +44,8 @@ heuristics, so every score is reproducible and auditable:
 
 | file | backend | purpose |
 |---|---|---|
-| `evaluation/results/eval_report.md` | `sentence-transformers` (multilingual E5) | the real-embedding headline numbers on the pre-v2.7.0 30-pair set: hybrid Hit@1 0.9667, MRR 0.9833 |
+| `evaluation/results/eval_report.md` | `sentence-transformers` (multilingual E5) | historical real-embedding numbers on the pre-v2.7.0 30-pair set (2026-11-05): hybrid Hit@1 0.9667, MRR 0.9833 |
+| `evaluation/results/eval_report_e5_2026-12.md` | `sentence-transformers` (multilingual E5) | current re-measurement with pinned toolchain versions — all 100 pairs: hybrid Hit@1 0.96, MRR 0.98; the original 30 pairs: 0.9333 / 0.9667 |
 | `evaluation/results/eval_report_ci.json` | `fake` (hashing) | the CI-reproducible baseline on the current 100-pair set — all four retrieval modes + the generation suite |
 | `evaluation/results/eval_rows.json` | `fake` | per-question ranks + generation rows — the raw material for the [error analysis](error-analysis.md) |
 

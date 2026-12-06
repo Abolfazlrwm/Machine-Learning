@@ -28,14 +28,14 @@ jobs:
       - name: Deploy (production)
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        # Pinned CLI major: an unpinned `@latest` would run whatever was
+        # published most recently with the deploy token in its environment.
         run: |
-          npx -y vercel@latest deploy landing \
+          npx -y vercel@68 deploy landing \
             --prod --yes --name abolfazlrwm-ml-portfolio \
             --token "$VERCEL_TOKEN"
 
       - name: Smoke-check the alias
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           sleep 10
           code=$(curl -s -o /dev/null -w "%{http_code}" -L https://abolfazlrwm-ml-portfolio.vercel.app)

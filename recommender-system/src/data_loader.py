@@ -31,7 +31,10 @@ def _ensure_data(download: bool, data_dir: Path) -> None:
             "`python -m src.data_loader` (or pass download=True) first."
         )
     data_dir.mkdir(parents=True, exist_ok=True)
-    with urlopen(MOVIELENS_URL, timeout=60) as response:
+    if not MOVIELENS_URL.startswith("https://"):  # never file:// or plain http
+        raise ValueError(f"refusing non-HTTPS dataset URL: {MOVIELENS_URL}")
+    # Bandit B310 is a false positive here: constant HTTPS URL, scheme enforced above.
+    with urlopen(MOVIELENS_URL, timeout=60) as response:  # nosec B310
         archive = zipfile.ZipFile(io.BytesIO(response.read()))
     for member in ("ml-latest-small/ratings.csv", "ml-latest-small/movies.csv"):
         (data_dir / Path(member).name).write_bytes(archive.read(member))

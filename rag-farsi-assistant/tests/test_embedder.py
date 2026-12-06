@@ -52,3 +52,35 @@ class TestEmbedderConfigContract:
         from src.config import RAGConfig
 
         assert RAGConfig().embedding_model == "intfloat/multilingual-e5-small"
+
+
+
+def test_custom_embedder_needs_only_the_abstract_methods(config):
+    """embed_query is part of the interface with a default implementation.
+
+    Retrievers call embed_query(); the abstract base never declared it, so
+    a custom backend implementing just embed()/dimension crashed at query
+    time with AttributeError.
+    """
+    import numpy as np
+    from src.embedder import BaseEmbedder, FakeHashEmbedder
+    from src.pipeline import RAGPipeline
+
+    class MinimalEmbedder(BaseEmbedder):
+        name = "minimal"
+
+        def __init__(self) -> None:
+            self._inner = FakeHashEmbedder(32)
+
+        def embed(self, texts: list[str]) -> np.ndarray:
+            return self._inner.embed(texts)
+
+        @property
+        def dimension(self) -> int:
+            return 32
+
+    for mode in ("dense", "hybrid"):
+        config.retrieval_mode = mode
+        pipeline = RAGPipeline(config, embedder=MinimalEmbedder())
+        pipeline.build_index()
+        assert pipeline.retrieve("بیش‌برازش چیست؟", top_k=2)

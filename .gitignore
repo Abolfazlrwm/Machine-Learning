@@ -5,6 +5,14 @@ __pycache__/
 .venv/
 venv/
 
+# Tooling caches and reports (never commit: machine-specific, binary)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
 # Environment / secrets
 .env
 
@@ -24,6 +32,6 @@ ai-text-detector/models/
 recommender-system/data/*.csv
 recommender-system/data/ml-100k/
 stock-movement-ml/reports/
-sms-spam/spam_classifier.pkl
+stock-movement-ml/models/
 *.joblib
 site/

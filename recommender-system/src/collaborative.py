@@ -23,7 +23,8 @@ class _CFBase(BaseRecommender):
         self.item_ids = None
         self.user_index = {}
         self.item_index = {}
-        self.matrix = None          # sparse user x item matrix
+        self.matrix = None          # sparse user x item matrix (CSR, row = user)
+        self._by_item = None        # same matrix in CSC (column = item) layout
         self.user_means = None
         self.similarity = None      # computed by subclass
         self._rated_items_by_user = {}
@@ -40,6 +41,12 @@ class _CFBase(BaseRecommender):
             (ratings_df.rating, (rows, cols)),
             shape=(len(self.user_ids), len(self.item_ids)),
         )
+        self.matrix.sort_indices()
+        # Column access on CSR scans every row: predict() sliced one item
+        # column per call, 71% of recommend() time. The CSC twin hands out
+        # an item's raters directly (indices sorted -> same neighbour order).
+        self._by_item = self.matrix.tocsc()
+        self._by_item.sort_indices()
 
         dense_row_sums = np.asarray(self.matrix.sum(axis=1)).flatten().astype(float)
         counts = np.diff(self.matrix.tocsr().indptr)
@@ -49,16 +56,26 @@ class _CFBase(BaseRecommender):
             where=counts != 0,
         )
 
-        self._rated_items_by_user = {
-            u: set(ratings_df[ratings_df.user_id == u].item_id)
-            for u in self.user_ids
-        }
+        # one groupby pass instead of a full boolean scan per user (O(N), not O(U*N))
+        self._rated_items_by_user = (
+            ratings_df.groupby("user_id")["item_id"].agg(set).to_dict()
+        )
 
         self._compute_similarity()
         return self
 
     def _compute_similarity(self):
         raise NotImplementedError
+
+    def _item_raters(self, i_idx: int) -> tuple[np.ndarray, np.ndarray]:
+        """(user rows, ratings) of everyone who rated item ``i_idx``."""
+        start, end = self._by_item.indptr[i_idx], self._by_item.indptr[i_idx + 1]
+        return self._by_item.indices[start:end], self._by_item.data[start:end]
+
+    def _user_ratings(self, u_idx: int) -> tuple[np.ndarray, np.ndarray]:
+        """(item columns, ratings) of everything user ``u_idx`` rated."""
+        start, end = self.matrix.indptr[u_idx], self.matrix.indptr[u_idx + 1]
+        return self.matrix.indices[start:end], self.matrix.data[start:end]
 
     def _mean_rating_for_user(self, user_id: int) -> float:
         idx = self.user_index.get(user_id)
@@ -92,16 +109,15 @@ class UserBasedCF(_CFBase):
         u_idx = self.user_index[user_id]
         i_idx = self.item_index[item_id]
 
-        sims = self.similarity[u_idx]
-        item_ratings = np.asarray(self.matrix[:, i_idx].todense()).flatten()
-        rated_mask = item_ratings > 0
-
-        if not rated_mask.any():
+        raters, rater_ratings = self._item_raters(i_idx)
+        rated = rater_ratings > 0
+        if not rated.any():
             return self._mean_rating_for_user(user_id)
+        raters = raters[rated]
 
-        neighbor_sims = sims[rated_mask]
-        neighbor_ratings = item_ratings[rated_mask]
-        neighbor_means = self.user_means[rated_mask]
+        neighbor_sims = self.similarity[u_idx][raters]
+        neighbor_ratings = rater_ratings[rated]
+        neighbor_means = self.user_means[raters]
 
         # only positively-similar neighbours vote (an anti-neighbour's
         # dislike is noise for a k-NN vote); classic centered formula:
@@ -143,17 +159,16 @@ class ItemBasedCF(_CFBase):
         u_idx = self.user_index[user_id]
         i_idx = self.item_index[item_id]
 
-        user_ratings = np.asarray(self.matrix[u_idx, :].todense()).flatten()
-        rated_mask = user_ratings > 0
-
-        if not rated_mask.any():
+        rated_items, user_ratings = self._user_ratings(u_idx)
+        rated = user_ratings > 0
+        if not rated.any():
             return self._mean_rating_for_user(user_id)
 
-        item_sims = self.similarity[i_idx][rated_mask]
+        item_sims = self.similarity[i_idx][rated_items[rated]]
         top_k = np.argsort(item_sims)[-self.k_neighbors:]
 
         weights = item_sims[top_k]
-        ratings = user_ratings[rated_mask][top_k]
+        ratings = user_ratings[rated][top_k]
 
         if weights.sum() == 0:
             return self._mean_rating_for_user(user_id)
