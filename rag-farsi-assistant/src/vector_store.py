@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -41,6 +42,8 @@ class VectorStore:
         self._chunks: list[Chunk] = []
         self._vectors = np.zeros((0, self.dimension), dtype="float32")
         # faiss is optional; the NumPy path is a drop-in fallback
+        self._faiss: Any
+        self._index: Any
         try:
             import faiss  # noqa: F401
 
@@ -123,7 +126,7 @@ class VectorStore:
                 np.save(handle, self._vectors)
             os.replace(tmp, index_dir / _VECTORS_FILE)
             (index_dir / _FAISS_FILE).unlink(missing_ok=True)
-        meta = {"dimension": self.dimension, "count": len(self._chunks)}
+        meta: dict[str, Any] = {"dimension": self.dimension, "count": len(self._chunks)}
         if manifest is not None:
             meta["manifest"] = manifest
         # Written last: its presence marks a complete index.

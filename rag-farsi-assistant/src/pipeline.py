@@ -89,6 +89,7 @@ class RAGPipeline:
         self.store = store or VectorStore(dimension=self.embedder.dimension)
         self.llm = llm
         reranker = create_reranker(config.reranker) if config.reranker != "none" else None
+        self.retriever: Retriever | HybridRetriever
         if config.retrieval_mode == "dense":
             self.retriever = Retriever(
                 embedder=self.embedder,
@@ -115,9 +116,10 @@ class RAGPipeline:
         # evaluation runs deterministic; the serving layer enables it).
         # With `semantic_cache` on, the exact-match TTL cache is upgraded to
         # an embedding-similarity cache so paraphrased questions hit too.
+        self.cache: TTLCache | SemanticCache | None
         if config.cache_ttl > 0:
             if config.semantic_cache:
-                self.cache: TTLCache | SemanticCache = SemanticCache(
+                self.cache = SemanticCache(
                     embedder=self.embedder,
                     threshold=config.semantic_cache_threshold,
                     maxsize=config.cache_maxsize,
@@ -233,7 +235,7 @@ class RAGPipeline:
         Expansion terms go to the *lexical* sub-query only; the dense
         sub-query embeds the visitor's original wording.
         """
-        if not plan.expansions or self.config.retrieval_mode == "dense":
+        if not plan.expansions or not isinstance(self.retriever, HybridRetriever):
             return self.retriever.retrieve(plan.original, top_k=top_k, trace=trace)
         return self.retriever.retrieve(
             plan.expanded, top_k=top_k, trace=trace, embed_text=plan.original
@@ -325,7 +327,7 @@ class RAGPipeline:
 
         cache_state = tr.notes.get("cache", "off")
         cache_key = None
-        cache_namespace = None
+        cache_namespace = ""
         if self.cache is not None:
             if isinstance(self.cache, SemanticCache):
                 cache_key = plan.normalised

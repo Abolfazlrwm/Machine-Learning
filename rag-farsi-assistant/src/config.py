@@ -7,8 +7,10 @@ variables (RAG_*) or programmatically.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+from typing import Any
 
 
 def _repo_root() -> Path:
@@ -116,7 +118,7 @@ class RAGConfig:
     def from_env(cls) -> "RAGConfig":
         """Build a config, reading RAG_* environment variables."""
         cfg = cls()
-        env_map = {
+        env_map: dict[str, tuple[str, Callable[[str], Any]]] = {
             "RAG_DATA_DIR": ("data_dir", Path),
             "RAG_INDEX_DIR": ("index_dir", Path),
             "RAG_CHUNK_SIZE": ("chunk_size", int),

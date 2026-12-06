@@ -24,6 +24,15 @@ class BaseEmbedder(ABC):
     def embed(self, texts: list[str]) -> np.ndarray:
         """Return an (n, dim) float32 array with unit-norm rows."""
 
+    def embed_query(self, text: str) -> np.ndarray:
+        """Embed one *query* (unit-norm 1-D vector).
+
+        Part of the interface every retriever calls; the default treats a
+        query like a passage. Asymmetric models (E5: ``query:`` vs
+        ``passage:`` prefixes) override it.
+        """
+        return self.embed([text])[0]
+
     @property
     @abstractmethod
     def dimension(self) -> int:

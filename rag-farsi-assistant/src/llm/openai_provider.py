@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator
+from typing import Any
 
 from .base import LLMProvider, ProviderError
 from .http import SessionPool
@@ -41,7 +42,7 @@ class OpenAIProvider(LLMProvider):
             )
 
     def generate(self, system: str, user: str, temperature: float = 0.2) -> str:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
@@ -81,7 +82,7 @@ class OpenAIProvider(LLMProvider):
         closed when the consumer stops early (client disconnect), returning
         the connection to the pool.
         """
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
@@ -98,7 +99,8 @@ class OpenAIProvider(LLMProvider):
             stream=True,
         ) as response:
             response.raise_for_status()
-            for line in response.iter_lines(decode_unicode=True):
+            for raw_line in response.iter_lines(decode_unicode=True):
+                line = raw_line.decode("utf-8") if isinstance(raw_line, bytes) else raw_line
                 if not line or not line.startswith("data:"):
                     continue  # keep-alives / SSE comments
                 data = line[len("data:"):].strip()

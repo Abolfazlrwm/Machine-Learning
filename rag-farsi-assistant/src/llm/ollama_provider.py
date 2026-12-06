@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 import requests
 
@@ -26,7 +27,7 @@ class OllamaProvider(LLMProvider):
         self._sessions = SessionPool()  # keep-alive connections, one Session per thread
 
     def generate(self, system: str, user: str, temperature: float = 0.2) -> str:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
@@ -60,7 +61,7 @@ class OllamaProvider(LLMProvider):
         answer looked complete and was cached. The response is closed when
         the consumer stops early.
         """
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
