@@ -128,10 +128,9 @@ def test_bucket_memory_is_bounded():
     assert len(limiter) == 2
 
 
-def test_client_key_never_stores_the_raw_api_key():
-    key = client_key("super-secret-key", "1.2.3.4")
-    assert "super-secret-key" not in key and key.startswith("key:")
-    assert client_key(None, "1.2.3.4") == "ip:1.2.3.4"
+def test_client_key_is_the_client_ip():
+    assert client_key("1.2.3.4") == "ip:1.2.3.4"
+    assert client_key(None) == "ip:unknown"
 
 
 def test_retry_after_header_is_whole_positive_seconds():
@@ -163,7 +162,7 @@ def test_probes_and_metrics_are_never_rate_limited(fake_registry):
         assert client.get("/v1/metrics").status_code == 200
 
 
-def test_rotating_fake_api_keys_does_not_bypass_the_limit_without_auth(fake_registry):
+def test_rotating_api_key_headers_does_not_bypass_the_limit(fake_registry):
     client, _ = _limited_client(fake_registry)
     codes = [
         client.post("/v1/sms/classify", json={"text": "hi"}, headers={"X-API-Key": f"k{i}"}).status_code

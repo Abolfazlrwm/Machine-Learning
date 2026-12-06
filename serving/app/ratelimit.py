@@ -6,17 +6,17 @@ continuously at ``limit / period``; a request spends one token, and an
 empty bucket answers **429** with a ``Retry-After`` header and the shared
 error envelope (``RATE_LIMITED``).
 
-Clients are identified by their API key when one is sent (so a tenant's
-quota follows the key, not the NAT it sits behind) and by client IP
-otherwise. Behind a reverse proxy, run uvicorn with ``--proxy-headers``
-and ``--forwarded-allow-ips`` so the IP is the real client's.
+Clients are identified by IP address. (The API has a single shared key,
+so keying buckets by key would turn the per-client limit into one global
+bucket for every key holder; nothing is derived from the secret either.)
+Behind a reverse proxy, run uvicorn with ``--proxy-headers`` and
+``--forwarded-allow-ips`` so the IP is the real client's.
 
 Memory is bounded: buckets live in an LRU of ``max_clients`` entries; a
 client evicted for inactivity simply starts again with a full bucket.
 """
 from __future__ import annotations
 
-import hashlib
 import math
 import re
 import threading
@@ -93,13 +93,8 @@ class TokenBucketLimiter:
         return len(self._buckets)
 
 
-def client_key(api_key: str | None, client_host: str | None) -> str:
-    """Bucket identity: a digest of the API key if present, else the client IP.
-
-    The key itself is never stored — only a short SHA-256 prefix.
-    """
-    if api_key:
-        return "key:" + hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:16]
+def client_key(client_host: str | None) -> str:
+    """Bucket identity: the client IP (``unknown`` when the server has none)."""
     return "ip:" + (client_host or "unknown")
 
 

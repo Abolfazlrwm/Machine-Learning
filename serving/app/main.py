@@ -83,18 +83,13 @@ def _parse_services(raw: str | None) -> frozenset[str]:
     return names
 
 
-def _rate_limit_dependency(limiter: TokenBucketLimiter, keyed_by_api_key: bool, metrics_reg):
-    """Router dependency spending one token per request (429 when empty).
+def _rate_limit_dependency(limiter: TokenBucketLimiter, metrics_reg):
+    """Router dependency spending one token per request (429 when empty)."""
 
-    The API key identifies the bucket only when auth is enabled (the guard
-    has already validated it); otherwise a client could rotate made-up keys
-    to get a fresh bucket per request, so the client IP is used.
-    """
-
-    async def enforce(request: Request, x_api_key: str | None = Header(default=None)) -> None:
-        host = request.client.host if request.client else None
-        key = client_key(x_api_key if keyed_by_api_key else None, host)
-        allowed, retry_after = limiter.acquire(key)
+    async def enforce(request: Request) -> None:
+        allowed, retry_after = limiter.acquire(
+            client_key(request.client.host if request.client else None)
+        )
         if allowed:
             return
         if metrics_reg is not None:
@@ -362,7 +357,7 @@ def create_app(
     # Auth runs first: unauthenticated callers never spend a tenant's quota.
     guard = [Depends(_verify_api_key(api_key))] if api_key else []
     if limiter is not None:
-        guard.append(Depends(_rate_limit_dependency(limiter, bool(api_key), metrics_reg)))
+        guard.append(Depends(_rate_limit_dependency(limiter, metrics_reg)))
     app.include_router(rag.router, prefix="/v1", dependencies=guard or None)
     app.include_router(sms.router, prefix="/v1", dependencies=guard or None)
     app.include_router(stock.router, prefix="/v1", dependencies=guard or None)
