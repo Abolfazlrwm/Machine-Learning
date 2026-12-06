@@ -1,6 +1,4 @@
 import numpy as np
-
-from src.backtest import walk_forward_splits
 from src.train import persist_models, split_data, train_models
 
 

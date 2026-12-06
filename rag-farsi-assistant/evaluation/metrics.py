@@ -23,7 +23,6 @@ import math
 import re
 
 import numpy as np
-
 from src.bm25 import tokenize
 
 _SENT_RE = re.compile(r"[^.!؟?\n]+[.!؟?\n]*")

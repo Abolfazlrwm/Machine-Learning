@@ -1,6 +1,6 @@
 import pandas as pd
-from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
@@ -10,8 +10,9 @@ try:
 except ImportError:  # allows running this file directly: python src/train.py
     from features import FEATURE_COLUMNS
 
-import joblib
 from pathlib import Path
+
+import joblib
 
 
 def split_data(df: pd.DataFrame, train_size: float = 0.8):
