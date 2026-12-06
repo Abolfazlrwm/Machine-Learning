@@ -68,20 +68,32 @@ class VectorStore:
         return len(self._chunks)
 
     # --------------------------------------------------------------- search
-    def search(self, query_vector: np.ndarray, top_k: int = 4) -> list[tuple[Chunk, float]]:
+    def search_ids(self, query_vector: np.ndarray, top_k: int = 4) -> list[tuple[int, float]]:
+        """Top-k ``(row_id, score)`` pairs; row ids index :meth:`chunk_at` / :meth:`vectors`."""
         if not len(self._chunks) or top_k <= 0:
             return []
         query = np.ascontiguousarray(query_vector.reshape(1, -1), dtype="float32")
+        k = min(top_k, len(self._chunks))
         if self._faiss is not None:
-            scores, ids = self._index.search(query, min(top_k, len(self._chunks)))
-            pairs = zip(ids[0].tolist(), scores[0].tolist())
-        else:
-            if not len(self._chunks):
-                return []
-            sims = self._vectors @ query[0]
-            order = np.argsort(-sims)[: min(top_k, len(self._chunks))]
-            pairs = [(int(i), float(sims[i])) for i in order]
-        return [(self._chunks[i], float(score)) for i, score in pairs if i >= 0]
+            scores, ids = self._index.search(query, k)
+            return [(int(i), float(s)) for i, s in zip(ids[0].tolist(), scores[0].tolist()) if i >= 0]
+        sims = self._vectors @ query[0]
+        order = np.argsort(-sims)[:k]
+        return [(int(i), float(sims[i])) for i in order]
+
+    def search(self, query_vector: np.ndarray, top_k: int = 4) -> list[tuple[Chunk, float]]:
+        return [(self._chunks[i], score) for i, score in self.search_ids(query_vector, top_k)]
+
+    def chunk_at(self, row_id: int) -> Chunk:
+        return self._chunks[row_id]
+
+    def vectors(self, row_ids: list[int]) -> np.ndarray:
+        """The stored (unit-norm) vectors for ``row_ids`` — no re-embedding needed."""
+        if not row_ids:
+            return np.zeros((0, self.dimension), dtype="float32")
+        if self._faiss is not None:
+            return np.vstack([self._index.reconstruct(int(i)) for i in row_ids]).astype("float32")
+        return np.asarray(self._vectors[np.asarray(row_ids, dtype=np.int64)], dtype="float32")
 
     def all_chunks(self) -> list[Chunk]:
         return list(self._chunks)

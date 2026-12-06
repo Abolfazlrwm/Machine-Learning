@@ -53,21 +53,24 @@ class Retriever:
         k = top_k or self.top_k
         query_vec = self.embedder.embed_query(query)
         n_candidates = min(k * self.candidate_multiplier, len(self.store))
-        candidates = self.store.search(query_vec, top_k=n_candidates)
-        if not candidates:
+        hits = self.store.search_ids(query_vec, top_k=n_candidates)
+        if not hits:
             return []
+        candidates = [(self.store.chunk_at(i), score) for i, score in hits]
         if self.mmr_lambda >= 0.999 or len(candidates) <= 1:
             return [RetrievalResult(c, s) for c, s in candidates[:k]]
-
-        return self._mmr(query_vec, candidates, k)
+        # Diversity uses the vectors already in the store. Re-embedding the
+        # candidate passages here cost one model forward pass per candidate
+        # (16 with the defaults) on every dense query.
+        cand_vectors = self.store.vectors([i for i, _ in hits])
+        return self._mmr(cand_vectors, candidates, k)
 
     def _mmr(
-        self, query_vec: np.ndarray, candidates: list[tuple[Chunk, float]], k: int
+        self, cand_vectors: np.ndarray, candidates: list[tuple[Chunk, float]], k: int
     ) -> list[RetrievalResult]:
-        # Embed candidates once for the diversity term.
-        cand_vectors = self.embedder.embed([c.text for c, _ in candidates])
-        query_vec = query_vec.reshape(1, -1)
         relevance = np.array([score for _, score in candidates])
+        # pairwise candidate similarities, computed once (unit-norm -> dot = cosine)
+        similarity = cand_vectors @ cand_vectors.T
         selected: list[int] = []
         remaining = list(range(len(candidates)))
 
@@ -75,14 +78,10 @@ class Retriever:
             if not selected:
                 best = max(remaining, key=lambda i: relevance[i])
             else:
-                mmr_scores = []
-                for i in remaining:
-                    redundancy = max(
-                        float(cand_vectors[i] @ cand_vectors[j]) for j in selected
-                    )
-                    mmr_scores.append(
-                        self.mmr_lambda * relevance[i] - (1 - self.mmr_lambda) * redundancy
-                    )
+                redundancy = similarity[np.ix_(remaining, selected)].max(axis=1)
+                mmr_scores = (
+                    self.mmr_lambda * relevance[remaining] - (1 - self.mmr_lambda) * redundancy
+                )
                 best = remaining[int(np.argmax(mmr_scores))]
             selected.append(best)
             remaining.remove(best)
