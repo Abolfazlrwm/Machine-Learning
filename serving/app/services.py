@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import glob
 import importlib.util
+import json
 import logging
 import os
 import re
@@ -309,6 +310,28 @@ class SmsService(BaseLazyService):
         self._clean_text = preprocess.clean_text
         self._model = joblib.load(self._model_path)
         self._version = "tfidf-logreg-gridsearchcv"
+        self._warn_on_toolchain_drift()
+
+    def _warn_on_toolchain_drift(self) -> None:
+        """Log loudly when the runtime scikit-learn differs from the trainer's.
+
+        Pickled estimators are only guaranteed with the version that wrote
+        them; train.py records it in ``spam_classifier.meta.json``.
+        """
+        meta_path = self._model_path.with_name(f"{self._model_path.stem}.meta.json")
+        try:
+            trained_with = json.loads(meta_path.read_text(encoding="utf-8")).get("sklearn_version")
+        except (OSError, ValueError, AttributeError):
+            logger.warning("SMS model has no readable provenance file (%s)", meta_path.name)
+            return
+        import sklearn
+
+        if str(trained_with).split(".")[:2] != sklearn.__version__.split(".")[:2]:
+            logger.warning(
+                "SMS model was trained with scikit-learn %s but %s is installed; "
+                "retrain it (python -m src.train --train data/spam.csv) or pin scikit-learn",
+                trained_with, sklearn.__version__,
+            )
 
     def clean_text(self, text: str) -> str:
         """The exact preprocessing the model was trained with."""
@@ -445,8 +468,6 @@ class StockService(BaseLazyService):
         best_name = None
         report = self._project / "reports" / "backtest_metrics.json"
         if report.exists():
-            import json
-
             try:
                 reported = json.loads(report.read_text(encoding="utf-8")).get("model")
             except (OSError, ValueError, AttributeError):

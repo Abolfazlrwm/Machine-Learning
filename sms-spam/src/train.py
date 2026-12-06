@@ -5,10 +5,15 @@ have to parse stdout.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import platform
+from datetime import datetime, timezone
 from pathlib import Path
 
 import joblib
 import pandas as pd
+import sklearn
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, roc_auc_score
@@ -43,10 +48,43 @@ def build_pipeline() -> Pipeline:
 PARAM_GRID: dict[str, list] = {"clf__C": [0.1, 1, 10], "clf__solver": ["liblinear"]}
 
 
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def provenance_path(model_out: str | Path) -> Path:
+    """``spam_classifier.pkl`` -> ``spam_classifier.meta.json`` (same folder)."""
+    model_out = Path(model_out)
+    return model_out.with_name(f"{model_out.stem}.meta.json")
+
+
+def write_provenance(model_out: str | Path, csv_path: str | Path, metrics: dict) -> Path:
+    """Record how the artifact was made, next to the artifact.
+
+    Pickled scikit-learn estimators are only guaranteed to load correctly
+    with the version that wrote them; the sidecar lets consumers (the
+    serving layer, CI) detect drift and verify the exact bytes and data.
+    """
+    meta = {
+        "artifact": Path(model_out).name,
+        "artifact_sha256": _sha256(Path(model_out)),
+        "dataset": Path(csv_path).name,
+        "dataset_sha256": _sha256(Path(csv_path)),
+        "sklearn_version": sklearn.__version__,
+        "python_version": platform.python_version(),
+        "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "metrics": {k: round(v, 4) if isinstance(v, float) else v for k, v in metrics.items()},
+    }
+    path = provenance_path(model_out)
+    path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
 def train_model(csv_path: str | Path, model_out: str | Path = DEFAULT_MODEL_PATH,
                 seed: int = 42) -> dict:
     """Full training run: split → 5-fold grid search → holdout metrics →
-    5-fold CV accuracy → persist the best pipeline. Returns the metrics."""
+    5-fold CV accuracy → persist the best pipeline (+ provenance sidecar).
+    Returns the metrics."""
     df = load_dataset(csv_path)
     X_train, X_test, y_train, y_test = train_test_split(
         df["cleaned"], df["label"], test_size=0.2, random_state=seed)
@@ -70,6 +108,7 @@ def train_model(csv_path: str | Path, model_out: str | Path = DEFAULT_MODEL_PATH
     model_out = Path(model_out)
     model_out.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(best, model_out)
+    write_provenance(model_out, csv_path, metrics)
     return metrics
 
 
@@ -87,6 +126,7 @@ def main() -> None:
     print(f"Spam precision / recall / f1 : "
           f"{metrics['spam_precision']:.2f} / {metrics['spam_recall']:.2f} / {metrics['spam_f1']:.2f}")
     print(f"Model saved to {args.model_out}")
+    print(f"Provenance written to {provenance_path(args.model_out)}")
 
 
 if __name__ == "__main__":

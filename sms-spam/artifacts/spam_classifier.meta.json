@@ -1,0 +1,21 @@
+{
+  "artifact": "spam_classifier.pkl",
+  "artifact_sha256": "f5a19f9aabf6dabd6b047c8db212bfd7e0089a91f6d194b75e10bcc56098607c",
+  "dataset": "spam.csv",
+  "dataset_sha256": "440e6ea9fa825578abfdd7b7932ef8393d72ef86c0c33f64676705ce40b1dfc2",
+  "sklearn_version": "1.9.1",
+  "python_version": "3.13.5",
+  "trained_at": "2026-12-06T21:51:43+00:00",
+  "metrics": {
+    "best_params": {
+      "clf__C": 10,
+      "clf__solver": "liblinear"
+    },
+    "accuracy": 0.9749,
+    "roc_auc": 0.9872,
+    "cv_accuracy": 0.9794,
+    "spam_precision": 0.9692,
+    "spam_recall": 0.84,
+    "spam_f1": 0.9
+  }
+}

@@ -39,9 +39,12 @@ src/train.py        dataset loader, pipeline builder, GridSearchCV entry
                     point — train_model() returns its metrics dict
 src/predict.py      inference against artifacts/spam_classifier.pkl
 data/spam.csv       the bundled UCI dataset (5,574 messages)
-artifacts/          committed fitted pipeline (~228 KB)
-tests/              7 network-free unit tests (cleaning, loader, pipeline,
-                    train→predict roundtrip, graceful missing-model path)
+artifacts/          committed fitted pipeline (~228 KB) + its provenance
+                    sidecar spam_classifier.meta.json (scikit-learn/Python
+                    versions, SHA-256 of artifact and dataset, metrics)
+tests/              9 network-free unit tests (cleaning, loader, pipeline,
+                    train→predict roundtrip, graceful missing-model path,
+                    provenance consistency)
 ```
 
 ## Pipeline
@@ -51,7 +54,18 @@ tests/              7 network-free unit tests (cleaning, loader, pipeline,
 2. Vectorization — TF-IDF, max 5,000 features, unigrams + bigrams.
 3. Model — Logistic Regression, `C` tuned over {0.1, 1, 10}.
 4. Persistence — fitted pipeline saved to `artifacts/spam_classifier.pkl`
-   and reused by `predict.py`.
+   and reused by `predict.py` and the serving API; `train.py` also writes
+   `artifacts/spam_classifier.meta.json`.
+
+### Toolchain coupling
+
+A pickled scikit-learn pipeline is only guaranteed to behave identically
+under the scikit-learn version that wrote it. The committed artifact was
+trained with the version recorded in the sidecar (currently 1.9.1, which
+reproduces the numbers above exactly); the serving image pins scikit-learn
+to that minor series and logs a warning on drift. When you bump
+scikit-learn, retrain (`python -m src.train --train data/spam.csv`) and
+commit the refreshed artifact and sidecar together.
 
 Spam recall (0.84) is the weak spot: with ~87% ham messages the model is
 conservative, so class weighting or threshold tuning would be the natural
