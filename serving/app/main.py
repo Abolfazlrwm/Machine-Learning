@@ -9,8 +9,10 @@ import time
 import uuid
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .exceptions import APIError
@@ -31,6 +33,22 @@ _KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OP
 # Client-supplied X-Request-ID values are echoed in headers, logs and JSON
 # bodies; only accept a conservative token grammar, otherwise mint our own.
 _REQUEST_ID_RE = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+# Stable machine-readable codes for framework-raised HTTP errors, so *every*
+# error body has the documented {"error": {"code", "message"}} shape.
+_HTTP_ERROR_CODES = {
+    400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    413: "PAYLOAD_TOO_LARGE",
+    415: "UNSUPPORTED_MEDIA_TYPE",
+    429: "RATE_LIMITED",
+}
+
+
+def _error_body(code: str, message: str, **extra) -> dict:
+    return {"error": {"code": code, "message": message, **extra}}
 
 
 def _request_id(request: Request) -> str:
@@ -144,7 +162,23 @@ def create_app(
         request_id = _request_id(request)
         request.state.request_id = request_id
         started = time.perf_counter()
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:  # noqa: BLE001 - last line of defence, logged below
+            # Unhandled errors still get the error envelope, the request id
+            # and a metrics sample; the traceback goes to the log only.
+            logger.exception(
+                "[%s] unhandled error on %s %s",
+                request_id[:8], request.method, _loggable(request.url.path),
+            )
+            response = JSONResponse(
+                status_code=500,
+                content=_error_body(
+                    "INTERNAL_ERROR",
+                    "internal server error",
+                    request_id=request_id,
+                ),
+            )
         took_ms = (time.perf_counter() - started) * 1000
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Process-Time-Ms"] = f"{took_ms:.1f}"
@@ -180,13 +214,44 @@ def create_app(
             payload["error"]["hint"] = exc.hint
         return JSONResponse(status_code=exc.status_code, content=payload)
 
-    @app.exception_handler(HTTPException)
-    async def http_error_handler(_request: Request, exc: HTTPException) -> JSONResponse:
-        detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
-        body = {"error": {"code": detail.get("code", "HTTP_ERROR"), **{
-            k: v for k, v in detail.items() if k != "code"
-        }}}
-        return JSONResponse(status_code=exc.status_code, content=body)
+    # Registered on Starlette's base class so routing errors (404 unknown
+    # path, 405 wrong method) share the envelope with FastAPI HTTPExceptions.
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error_handler(
+        _request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        default_code = _HTTP_ERROR_CODES.get(exc.status_code, "HTTP_ERROR")
+        detail: dict[str, object]
+        if isinstance(exc.detail, dict):
+            detail = dict(exc.detail)
+            code = str(detail.pop("code", default_code))
+            message = str(detail.pop("message", ""))
+        else:
+            detail, code, message = {}, default_code, str(exc.detail)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_error_body(code, message, **detail),
+            headers=getattr(exc, "headers", None),  # e.g. Allow on 405
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # Field-level details without echoing the offending input back
+        # (it can be large or sensitive); loc/msg/type are what clients need.
+        details = [
+            {
+                "loc": [str(part) for part in err.get("loc", ())],
+                "msg": str(err.get("msg", "")),
+                "type": str(err.get("type", "")),
+            }
+            for err in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            content=_error_body("VALIDATION_ERROR", "request validation failed", details=details),
+        )
 
     # ---- routes ---------------------------------------------------------
     # RFC 9116 security.txt: one CRLF-terminated record pointing at the
