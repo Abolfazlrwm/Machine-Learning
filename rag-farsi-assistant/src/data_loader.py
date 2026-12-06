@@ -6,6 +6,7 @@ text-only install keeps working).
 """
 from __future__ import annotations
 
+import hashlib
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,3 +73,21 @@ def load_documents(data_dir: str | Path) -> list[Document]:
     if not documents:
         raise ValueError(f"No supported documents found in {data_dir} (.txt/.md/.pdf)")
     return documents
+
+
+def corpus_fingerprint(data_dir: str | Path) -> str:
+    """SHA-256 over the names and bytes of every file :func:`load_documents` reads.
+
+    Stored in the index manifest so an index built from a different corpus
+    (a file added, edited or removed) is detected and rebuilt instead of
+    silently answering from stale chunks.
+    """
+    data_dir = Path(data_dir)
+    digest = hashlib.sha256()
+    if data_dir.exists():
+        for path in sorted(data_dir.iterdir()):
+            if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                continue
+            digest.update(path.name.encode("utf-8") + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()

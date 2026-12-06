@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from dataclasses import dataclass, field
 from .cache import TTLCache
 from .chunker import Chunk, chunk_documents
 from .config import RAGConfig
-from .data_loader import load_documents
+from .data_loader import corpus_fingerprint, load_documents
 from .embedder import BaseEmbedder, create_embedder
 from .guardrails import REFUSAL_ANSWER, Detection, InjectionDetector
 from .hybrid import HybridRetriever
@@ -21,7 +22,12 @@ from .query import QueryPlan, analyse_query
 from .rerank import create_reranker
 from .retriever import RetrievalResult, Retriever
 from .semantic_cache import SemanticCache
-from .vector_store import VectorStore
+from .vector_store import IndexIntegrityError, VectorStore
+
+logger = logging.getLogger(__name__)
+
+# Bump when the persisted layout or the meaning of a manifest field changes.
+INDEX_FORMAT = 2
 
 
 @dataclass
@@ -131,6 +137,17 @@ class RAGPipeline:
         )
 
     # --------------------------------------------------------------- index
+    def index_manifest(self) -> dict:
+        """Everything that determines the persisted index's contents."""
+        return {
+            "format": INDEX_FORMAT,
+            "embedder": self.embedder.name,
+            "dimension": int(self.embedder.dimension),
+            "chunk_size": self.config.chunk_size,
+            "chunk_overlap": self.config.chunk_overlap,
+            "corpus_sha256": corpus_fingerprint(self.config.data_dir),
+        }
+
     def build_index(self) -> dict:
         """Load documents -> chunk -> embed -> store. Returns index stats."""
         documents = load_documents(self.config.data_dir)
@@ -145,18 +162,52 @@ class RAGPipeline:
             batch_chunks = chunks[start:start + batch]
             vectors = self.embedder.embed([c.text for c in batch_chunks])
             store.add(vectors, batch_chunks)
-        store.save(self.config.index_dir)
+        store.save(self.config.index_dir, manifest=self.index_manifest())
         self.store = store
         self.retriever.store = store
         return {"documents": len(documents), "chunks": len(chunks)}
 
+    def index_status(self) -> tuple[str, str]:
+        """``("ok" | "missing" | "stale", reason)`` for the persisted index.
+
+        An index is stale when it was built with a different embedder,
+        dimension or chunking, from a different corpus, or by a version
+        that wrote no manifest. Reusing it would crash at query time
+        (dimension mismatch) or — worse — silently retrieve with vectors
+        from another model or chunks from an outdated corpus.
+        """
+        meta = VectorStore.read_meta(self.config.index_dir)
+        if meta is None:
+            return "missing", "no index has been built yet"
+        stored = meta.get("manifest")
+        if not isinstance(stored, dict):
+            return "stale", "built by an older version (no manifest)"
+        current = self.index_manifest()
+        changed = [key for key in current if stored.get(key) != current[key]]
+        if changed:
+            return "stale", "changed since the index was built: " + ", ".join(changed)
+        return "ok", ""
+
     def load_index(self) -> bool:
-        """Load a previously built index. Returns False if none exists."""
-        meta_file = self.config.index_dir / "meta.json"
-        if not meta_file.exists():
+        """Load a previously built index. Returns False if none is *usable*.
+
+        Missing, stale and corrupt indexes all return False, so
+        :meth:`ensure_index` rebuilds instead of serving wrong answers.
+        """
+        status, reason = self.index_status()
+        if status != "ok":
+            if status == "stale":
+                logger.warning("stored index at %s is stale (%s); it will be rebuilt",
+                               self.config.index_dir, reason)
             return False
-        self.store = VectorStore.load(self.config.index_dir)
-        self.retriever.store = self.store
+        try:
+            store = VectorStore.load(self.config.index_dir)
+        except (IndexIntegrityError, OSError, ValueError, KeyError, TypeError) as exc:
+            logger.warning("stored index at %s is unreadable (%s); it will be rebuilt",
+                           self.config.index_dir, exc)
+            return False
+        self.store = store
+        self.retriever.store = store
         return True
 
     def ensure_index(self) -> None:

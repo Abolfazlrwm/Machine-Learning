@@ -30,10 +30,17 @@ st.markdown(
 )
 
 
+# Defaults come from the same place the CLI and the API read them
+# (RAGConfig + RAG_* env vars). The UI used to hard-code e5-base (768-dim)
+# while every published index is e5-small (384-dim): with the shared
+# docker-compose index volume, the two services broke each other's index.
+DEFAULTS = RAGConfig.from_env()
+
+
 @st.cache_resource(show_spinner="در حال آماده‌سازی ایندکس…")
 def build_pipeline(provider: str, model: str, top_k: int, mmr_lambda: float,
                    backend: str, embedding_model: str, retrieval_mode: str) -> RAGPipeline:
-    config = RAGConfig()
+    config = RAGConfig.from_env()
     config.provider = provider
     config.embedding_backend = backend
     config.embedding_model = embedding_model
@@ -53,24 +60,29 @@ def build_pipeline(provider: str, model: str, top_k: int, mmr_lambda: float,
 
 with st.sidebar:
     st.header("⚙️ تنظیمات")
-    provider = st.radio("LLM", ["ollama", "openai"], help="Ollama محلی و رایگان است؛ openai با هر سرویس سازگار با OpenAI کار می‌کند (OpenRouter/Groq/…)")
-    default_model = "llama3.1" if provider == "ollama" else "gpt-4o-mini"
+    providers = ["ollama", "openai"]
+    provider = st.radio("LLM", providers, index=providers.index(DEFAULTS.provider), help="Ollama محلی و رایگان است؛ openai با هر سرویس سازگار با OpenAI کار می‌کند (OpenRouter/Groq/…)")
+    default_model = DEFAULTS.ollama_model if provider == "ollama" else DEFAULTS.openai_model
     model = st.text_input("نام مدل", value=default_model)
-    top_k = st.slider("تعداد قطعه‌های بازیابی (top_k)", 1, 8, 4)
-    mmr_lambda = st.slider("تنوع MMR (λ)", 0.0, 1.0, 0.7, 0.1)
+    top_k = st.slider("تعداد قطعه‌های بازیابی (top_k)", 1, 8, min(DEFAULTS.top_k, 8))
+    mmr_lambda = st.slider("تنوع MMR (λ)", 0.0, 1.0, DEFAULTS.mmr_lambda, 0.1)
+    modes = ["hybrid", "dense", "sparse"]
     retrieval_mode = st.radio(
         "حالت بازیابی",
-        ["hybrid", "dense", "sparse"],
+        modes,
+        index=modes.index(DEFAULTS.retrieval_mode),
         help="hybrid = ترکیب بردار معنایی + BM25 با RRF (پیشنهاد‌شده)، dense فقط Embedding، sparse فقط BM25",
     )
+    backends = ["sentence-transformers", "fake"]
     backend = st.selectbox(
         "بک‌اند Embedding",
-        ["sentence-transformers", "fake"],
+        backends,
+        index=backends.index(DEFAULTS.embedding_backend),
         help="«fake» بدون دانلود مدل کار می‌کند (فقط برای تست خط لوله)",
     )
     embedding_model = st.text_input(
         "مدل Embedding",
-        value="intfloat/multilingual-e5-base",
+        value=DEFAULTS.embedding_model,
         disabled=(backend == "fake"),
     )
     rebuild = st.button("🔄 بازسازی ایندکس")
