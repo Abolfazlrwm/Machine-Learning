@@ -13,7 +13,7 @@ index and are compared on the same golden set.
 
 ### Re-rank stage
 
-Both `dense` and `hybrid` can pass their top candidates through a
+Both `sparse` and `hybrid` can pass their top candidates through a
 re-ranker (`RAGConfig.reranker` / `RAG_RERANKER`):
 
 | backend | what it is | when to use |
@@ -35,24 +35,29 @@ questions and appends cross-language expansion terms to the **lexical**
 sub-query only — the dense sub-query embeds the visitor's original
 wording, so expansions never pull the embedding off-topic.
 
+Set `RAG_QUERY_EXPANSION=0` to compare against the unexpanded question.
+Script profiling and the original input to the dense embedder are unchanged.
+
+### Cached answers and updated documents
+
+`RAG_CACHE_TTL` sets an answer's lifetime in seconds (`0` disables caching).
+With `RAG_SEMANTIC_CACHE=1`, a paraphrase can reuse an answer, but a hit does
+not renew its lifetime. A successful index rebuild or reload starts an empty
+answer cache. A stream already underway can finish against its original
+sources without making those sources available to queries against the new
+index. Cached streams preserve line breaks and indentation.
+
 ## Measured quality (CI baseline)
 
 The [CI-reproducible baseline](https://github.com/Abolfazlrwm/Machine-Learning/blob/main/rag-farsi-assistant/evaluation/results/eval_report_ci.md)
-uses the hashing embedder so it runs anywhere; the committed E5 numbers
-live in `eval_report.md`. On the baseline, the re-rank stage lifts hybrid
-ranking to the BM25 ceiling while keeping both fused signals:
-
-| metric | dense | sparse | hybrid | hybrid+rerank |
-|---|---|---|---|---|
-| hit@1 | 0.70 | **0.90** | 0.80 | **0.90** |
-| hit@2 | 0.90 | **0.9667** | 0.9667 | **0.9667** |
-| hit@3 | 0.90 | **1.00** | 1.00 | **1.00** |
-| mrr | 0.80 | **0.9444** | 0.8944 | **0.9444** |
-| ndcg@3 | 0.8262 | **0.9587** | 0.9218 | **0.9587** |
+uses the hashing embedder so it runs anywhere. On its 100 questions,
+lexical re-ranking raises hybrid Hit@1 from **0.81 to 0.92**. See the
+linked report for the full table, or the [dated real-E5 evaluation](https://github.com/Abolfazlrwm/Machine-Learning/blob/main/rag-farsi-assistant/evaluation/results/eval_report_e5_2026-12.md)
+for results with model embeddings.
 
 Reproduce it:
 
 ```bash
 cd rag-farsi-assistant
-python evaluate.py --backend fake --compare --out evaluation/results/eval_report_ci
+python evaluate.py --backend fake --compare --generation
 ```

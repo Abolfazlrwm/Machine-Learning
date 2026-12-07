@@ -255,7 +255,7 @@ contain «نادیده» stay below the threshold — pinned by tests.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests/ -q     # 285 tests, no network / no model downloads
+python -m pytest tests/ -q     # 295 tests, no network / no model downloads
 ```
 
 **Index integrity.** The persisted index carries a manifest (embedding

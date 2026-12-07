@@ -6,6 +6,17 @@ and versioning follows SemVer on the repository-level tags (`v*`).
 
 ## [Unreleased]
 
+### Fixed — Persian RAG retrieval and answer caching
+- Semantic cache hits no longer extend an answer's lifetime, and expired
+  answers no longer displace live ones when the cache fills up.
+- Rebuilding or reloading the index retires its answer cache, even when the
+  number of chunks stays the same. An earlier stream can finish without
+  putting obsolete citations into the new cache.
+- Cached SSE responses retain paragraph breaks, indentation and other whitespace.
+- `RAG_QUERY_EXPANSION=0` now disables glossary expansion in standalone,
+  buffered and streamed retrieval. A search miss in an existing index no
+  longer tells the user to rebuild it.
+
 ## [2.14.0] — 2026-12-07
 
 An engineering audit of the whole repository: every finding was reproduced
