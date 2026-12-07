@@ -130,11 +130,7 @@ class QueryPlan:
         return self.fa_ratio > 0.05 and self.en_ratio > 0.05
 
 
-def analyse_query(text: str) -> QueryPlan:
-    """Fold, profile and expand one user question (pure function, no I/O)."""
-    normalised = " ".join(fold(text).split())
-    fa_ratio, en_ratio = script_ratios(text)
-
+def _expand_terms(normalised: str) -> list[str]:
     additions: list[str] = []
     for key in sorted(GLOSSARY):  # deterministic order for tests & logs
         if not _contains(normalised, key):
@@ -148,7 +144,15 @@ def analyse_query(text: str) -> QueryPlan:
                 break
         if len(additions) >= MAX_EXPANSIONS:
             break
+    return additions
 
+
+def analyse_query(text: str, *, expand: bool = True) -> QueryPlan:
+    """Fold, profile and expand one user question (pure function, no I/O)."""
+    normalised = " ".join(fold(text).split())
+    fa_ratio, en_ratio = script_ratios(text)
+
+    additions = _expand_terms(normalised) if expand else []
     expanded = normalised if not additions else f"{normalised} {' '.join(additions)}"
     return QueryPlan(
         original=text,

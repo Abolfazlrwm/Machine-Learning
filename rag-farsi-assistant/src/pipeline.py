@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -49,18 +50,16 @@ class AnswerResult:
 def _word_chunks(text: str, words_per_event: int = 3) -> Iterator[dict]:
     """Re-chunk a ready-made answer into small ``token`` events.
 
-    Used where there is no incremental source to stream — cached, extractive
-    and refused answers — so consumers always see the same progressive
-    rendering. Chunks carry their trailing space (except the last) so
-    ``"".join(chunk["text"] for ...)`` reproduces the whitespace-normalised
-    input exactly.
+    Slice the original string, including its whitespace, rather than
+    splitting and rejoining it: cached Markdown and code must replay exactly.
     """
-    words = text.split()
-    for i in range(0, len(words), words_per_event):
-        chunk = " ".join(words[i:i + words_per_event])
-        if i + words_per_event < len(words):
-            chunk += " "
-        yield {"type": "token", "text": chunk}
+    start = 0
+    for count, word in enumerate(re.finditer(r"\S+\s*", text), start=1):
+        if count % words_per_event == 0:
+            yield {"type": "token", "text": text[start:word.end()]}
+            start = word.end()
+    if start < len(text):
+        yield {"type": "token", "text": text[start:]}
 
 
 class RAGPipeline:
@@ -112,31 +111,33 @@ class RAGPipeline:
                 bm25_b=config.bm25_b,
                 reranker=reranker,
             )
-        # Answer cache: disabled while cache_ttl == 0 (the default keeps
-        # evaluation runs deterministic; the serving layer enables it).
-        # With `semantic_cache` on, the exact-match TTL cache is upgraded to
-        # an embedding-similarity cache so paraphrased questions hit too.
-        self.cache: TTLCache | SemanticCache | None
-        if config.cache_ttl > 0:
-            if config.semantic_cache:
-                self.cache = SemanticCache(
-                    embedder=self.embedder,
-                    threshold=config.semantic_cache_threshold,
-                    maxsize=config.cache_maxsize,
-                    ttl=config.cache_ttl,
-                )
-            else:
-                self.cache = TTLCache(
-                    maxsize=config.cache_maxsize, ttl=config.cache_ttl
-                )
-        else:
-            self.cache = None
+        self.cache = self._new_answer_cache()
         # Prompt-injection screening (src/guardrails.py): None = disabled.
         self._detector = (
             InjectionDetector(config.injection_threshold)
             if config.guardrails != "off"
             else None
         )
+
+    def _new_answer_cache(self) -> TTLCache | SemanticCache | None:
+        cfg = self.config
+        if cfg.cache_ttl <= 0:
+            return None
+        if cfg.semantic_cache:
+            return SemanticCache(
+                embedder=self.embedder,
+                threshold=cfg.semantic_cache_threshold,
+                maxsize=cfg.cache_maxsize,
+                ttl=cfg.cache_ttl,
+            )
+        return TTLCache(maxsize=cfg.cache_maxsize, ttl=cfg.cache_ttl)
+
+    def _install_store(self, store: VectorStore) -> None:
+        self.store = store
+        self.retriever.store = store
+        # Rotate, don't clear: a stream from the old index may still be writing
+        # its answer. It must only be able to write to the retired cache.
+        self.cache = self._new_answer_cache()
 
     # --------------------------------------------------------------- index
     def index_manifest(self) -> dict:
@@ -165,8 +166,7 @@ class RAGPipeline:
             vectors = self.embedder.embed([c.text for c in batch_chunks])
             store.add(vectors, batch_chunks)
         store.save(self.config.index_dir, manifest=self.index_manifest())
-        self.store = store
-        self.retriever.store = store
+        self._install_store(store)
         return {"documents": len(documents), "chunks": len(chunks)}
 
     def index_status(self) -> tuple[str, str]:
@@ -208,8 +208,7 @@ class RAGPipeline:
             logger.warning("stored index at %s is unreadable (%s); it will be rebuilt",
                            self.config.index_dir, exc)
             return False
-        self.store = store
-        self.retriever.store = store
+        self._install_store(store)
         return True
 
     def ensure_index(self) -> None:
@@ -225,7 +224,7 @@ class RAGPipeline:
         trace: Trace | None = None,
     ) -> list[RetrievalResult]:
         self.ensure_index()
-        return self._retrieve(analyse_query(question), top_k, trace)
+        return self._retrieve(analyse_query(question, expand=self.config.query_expansion), top_k, trace)
 
     def _retrieve(
         self, plan: QueryPlan, top_k: int | None, trace: Trace | None
@@ -315,7 +314,7 @@ class RAGPipeline:
         """
         tr = trace if trace is not None else Trace()
         started = time.perf_counter()
-        plan = analyse_query(question)
+        plan = analyse_query(question, expand=self.config.query_expansion)
         self.ensure_index()
 
         detection: Detection | None = None
@@ -326,18 +325,19 @@ class RAGPipeline:
                 return
 
         cache_state = tr.notes.get("cache", "off")
+        cache = self.cache  # keep the same index generation through lookup and put
         cache_key = None
         cache_namespace = ""
-        if self.cache is not None:
-            if isinstance(self.cache, SemanticCache):
+        if cache is not None:
+            if isinstance(cache, SemanticCache):
                 cache_key = plan.normalised
                 cache_namespace = self._cache_namespace(top_k)
-                hit, cached, similarity = self.cache.lookup(
+                hit, cached, similarity = cache.lookup(
                     plan.normalised, namespace=cache_namespace
                 )
             else:
                 cache_key = self._cache_key(plan, top_k)
-                hit, cached = self.cache.get(cache_key)
+                hit, cached = cache.get(cache_key)
                 similarity = None
             if hit:
                 tr.note("cache", "hit")
@@ -360,7 +360,7 @@ class RAGPipeline:
             results = self._retrieve(plan, top_k, tr)
         if not results:
             yield self._sources_event([], detection)
-            yield from _word_chunks(self._no_index_answer())
+            yield from _word_chunks(self._empty_retrieval_answer())
             yield self._done_event(cache_state, started, tr, plan, detection)
             return
 
@@ -396,14 +396,14 @@ class RAGPipeline:
                     answer_parts.append(delta)
                     yield {"type": "token", "text": delta}
 
-        if self.cache is not None and cache_key:
+        if cache is not None and cache_key:
             answer_text = "".join(answer_parts)
-            if isinstance(self.cache, SemanticCache):
-                self.cache.put(
+            if isinstance(cache, SemanticCache):
+                cache.put(
                     cache_key, (answer_text, sources), namespace=cache_namespace
                 )
             else:
-                self.cache.put(cache_key, (answer_text, sources))
+                cache.put(cache_key, (answer_text, sources))
         yield self._done_event(cache_state, started, tr, plan, detection)
 
     def _blocked_stream(self, detection: Detection, started: float) -> Iterator[dict]:
@@ -476,19 +476,22 @@ class RAGPipeline:
         TTL/LRU cache and ``result.meta["cache"]`` says ``"hit"``.
         """
         tr = trace if trace is not None else Trace()
-        plan = analyse_query(question)
+        plan = analyse_query(question, expand=self.config.query_expansion)
         self.ensure_index()  # index must exist before the cache key sees it
 
+        cache = self.cache  # keep the same index generation through lookup and put
         cache_key = None
-        if self.cache is not None:
-            if isinstance(self.cache, SemanticCache):
+        cache_namespace = ""
+        if cache is not None:
+            if isinstance(cache, SemanticCache):
                 cache_key = plan.normalised
-                hit, cached, similarity = self.cache.lookup(
-                    plan.normalised, namespace=self._cache_namespace(top_k)
+                cache_namespace = self._cache_namespace(top_k)
+                hit, cached, similarity = cache.lookup(
+                    plan.normalised, namespace=cache_namespace
                 )
             else:
                 cache_key = self._cache_key(plan, top_k)
-                hit, cached = self.cache.get(cache_key)
+                hit, cached = cache.get(cache_key)
                 similarity = None
             if hit:
                 tr.note("cache", "hit")
@@ -512,7 +515,7 @@ class RAGPipeline:
         if not results:
             return AnswerResult(
                 question=question,
-                answer=self._no_index_answer(),
+                answer=self._empty_retrieval_answer(),
                 meta=self._meta(tr, plan, cache_state=tr.notes.get("cache", "off")),
             )
 
@@ -535,15 +538,15 @@ class RAGPipeline:
             sources=sources,
             meta=self._meta(tr, plan, tr.notes.get("cache", "off")),
         )
-        if self.cache is not None and cache_key:
-            if isinstance(self.cache, SemanticCache):
-                self.cache.put(
+        if cache is not None and cache_key:
+            if isinstance(cache, SemanticCache):
+                cache.put(
                     cache_key,
                     (answer_text, sources),
-                    namespace=self._cache_namespace(top_k),
+                    namespace=cache_namespace,
                 )
             else:
-                self.cache.put(cache_key, (answer_text, sources))
+                cache.put(cache_key, (answer_text, sources))
         return result
 
     # -------------------------------------------------------------- helpers
@@ -569,6 +572,7 @@ class RAGPipeline:
                 str(top_k),
                 self.config.retrieval_mode,
                 self.config.reranker,
+                str(self.config.query_expansion),
                 self.embedder.name,
                 str(len(self.store)),
             ]
@@ -589,7 +593,9 @@ class RAGPipeline:
             SYSTEM_PROMPT, user_prompt, temperature=self.config.temperature
         )
 
-    def _no_index_answer(self) -> str:
+    def _empty_retrieval_answer(self) -> str:
+        if len(self.store):
+            return "در اسناد موجود، بخشی مرتبط با این پرسش پیدا نشد."
         return "هیچ سندی در ایندکس موجود نیست؛ اول دستور build را اجرا کن."
 
     def _snippet(self, text: str) -> str:

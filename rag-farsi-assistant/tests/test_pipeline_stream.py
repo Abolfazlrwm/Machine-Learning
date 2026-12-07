@@ -6,6 +6,7 @@ and the guardrail / cache policies behave identically to the buffered path.
 """
 from __future__ import annotations
 
+import pytest
 from src.config import RAGConfig
 from src.guardrails import REFUSAL_ANSWER
 from src.llm.base import LLMProvider
@@ -140,3 +141,46 @@ def test_stream_extractive_fallback_matches_buffered_output(
 def test_stream_builds_index_on_demand(pipeline: RAGPipeline):
     events = list(pipeline.answer_stream("بیش‌برازش چیست؟"))
     assert events[0]["sources"], "ensure_index must build before retrieval"
+
+
+@pytest.mark.parametrize("semantic", [False, True], ids=["exact", "semantic"])
+@pytest.mark.parametrize("update", ["build", "load"])
+def test_index_replacement_retires_inflight_answers(config, fake_embedder, semantic, update):
+    config.cache_ttl = 60
+    config.semantic_cache = semantic
+    config.top_k = 1
+    path = config.data_dir / "catalog.txt"
+    path.write_text("The catalog contains crimson notebooks.", encoding="utf-8")
+    question = "catalog notebooks"
+    pipe = RAGPipeline(config, embedder=fake_embedder)
+    pipe.build_index()
+    count = len(pipe.store)
+    stream = pipe.answer_stream(question)
+    first = next(stream)
+    assert "crimson" in first["sources"][0].snippet
+
+    path.write_text("The catalog contains indigo notebooks.", encoding="utf-8")
+    if update == "build":
+        pipe.build_index()
+    else:
+        RAGPipeline(config, embedder=fake_embedder).build_index()
+        assert pipe.load_index()
+    assert len(pipe.store) == count
+    assert "crimson" in "".join(tokens_of(list(stream)))  # finishes against its original sources
+    answer = pipe.answer(question)
+    assert answer.meta["cache"] == "miss"
+    assert "indigo" in answer.answer and "indigo" in answer.sources[0].snippet
+    assert pipe.answer(question).meta["cache"] == "hit"
+
+
+@pytest.mark.parametrize("semantic", [False, True], ids=["exact", "semantic"])
+def test_cached_stream_preserves_whitespace(config, fake_embedder, mock_llm, monkeypatch, semantic):
+    config.cache_ttl = 60
+    config.semantic_cache = semantic
+    formatted = "\nفهرست:\n\n  ۱. مورد اول\n\t۲. مورد دوم  \n"
+    monkeypatch.setattr(mock_llm, "generate", lambda *args, **kwargs: formatted)
+    pipe = RAGPipeline(config, embedder=fake_embedder, llm=mock_llm)
+    first = pipe.answer("بیش‌برازش چیست؟")
+    events = list(pipe.answer_stream(first.question))
+    assert events[-1]["cache"] == "hit"
+    assert "".join(tokens_of(events)) == first.answer == formatted
