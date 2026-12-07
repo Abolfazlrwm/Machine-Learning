@@ -224,7 +224,7 @@ class RAGPipeline:
         trace: Trace | None = None,
     ) -> list[RetrievalResult]:
         self.ensure_index()
-        return self._retrieve(analyse_query(question), top_k, trace)
+        return self._retrieve(analyse_query(question, expand=self.config.query_expansion), top_k, trace)
 
     def _retrieve(
         self, plan: QueryPlan, top_k: int | None, trace: Trace | None
@@ -314,7 +314,7 @@ class RAGPipeline:
         """
         tr = trace if trace is not None else Trace()
         started = time.perf_counter()
-        plan = analyse_query(question)
+        plan = analyse_query(question, expand=self.config.query_expansion)
         self.ensure_index()
 
         detection: Detection | None = None
@@ -360,7 +360,7 @@ class RAGPipeline:
             results = self._retrieve(plan, top_k, tr)
         if not results:
             yield self._sources_event([], detection)
-            yield from _word_chunks(self._no_index_answer())
+            yield from _word_chunks(self._empty_retrieval_answer())
             yield self._done_event(cache_state, started, tr, plan, detection)
             return
 
@@ -476,16 +476,18 @@ class RAGPipeline:
         TTL/LRU cache and ``result.meta["cache"]`` says ``"hit"``.
         """
         tr = trace if trace is not None else Trace()
-        plan = analyse_query(question)
+        plan = analyse_query(question, expand=self.config.query_expansion)
         self.ensure_index()  # index must exist before the cache key sees it
 
         cache = self.cache  # keep the same index generation through lookup and put
         cache_key = None
+        cache_namespace = ""
         if cache is not None:
             if isinstance(cache, SemanticCache):
                 cache_key = plan.normalised
+                cache_namespace = self._cache_namespace(top_k)
                 hit, cached, similarity = cache.lookup(
-                    plan.normalised, namespace=self._cache_namespace(top_k)
+                    plan.normalised, namespace=cache_namespace
                 )
             else:
                 cache_key = self._cache_key(plan, top_k)
@@ -513,7 +515,7 @@ class RAGPipeline:
         if not results:
             return AnswerResult(
                 question=question,
-                answer=self._no_index_answer(),
+                answer=self._empty_retrieval_answer(),
                 meta=self._meta(tr, plan, cache_state=tr.notes.get("cache", "off")),
             )
 
@@ -541,7 +543,7 @@ class RAGPipeline:
                 cache.put(
                     cache_key,
                     (answer_text, sources),
-                    namespace=self._cache_namespace(top_k),
+                    namespace=cache_namespace,
                 )
             else:
                 cache.put(cache_key, (answer_text, sources))
@@ -570,6 +572,7 @@ class RAGPipeline:
                 str(top_k),
                 self.config.retrieval_mode,
                 self.config.reranker,
+                str(self.config.query_expansion),
                 self.embedder.name,
                 str(len(self.store)),
             ]
@@ -590,7 +593,9 @@ class RAGPipeline:
             SYSTEM_PROMPT, user_prompt, temperature=self.config.temperature
         )
 
-    def _no_index_answer(self) -> str:
+    def _empty_retrieval_answer(self) -> str:
+        if len(self.store):
+            return "در اسناد موجود، بخشی مرتبط با این پرسش پیدا نشد."
         return "هیچ سندی در ایندکس موجود نیست؛ اول دستور build را اجرا کن."
 
     def _snippet(self, text: str) -> str:

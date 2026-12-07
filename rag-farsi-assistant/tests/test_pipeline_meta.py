@@ -72,3 +72,33 @@ def test_no_index_answer_carries_meta(config, fake_embedder, mock_llm, monkeypat
     result = pipe.answer("بیش‌برازش چیست؟")
     assert result.meta["cache"] == "off"
     assert "build" in result.answer
+
+
+def test_disabling_query_expansion_turns_off_cross_language_retrieval(config, fake_embedder):
+    # Corpus uses the Persian term; only the glossary can match the English query.
+    config.retrieval_mode = "sparse"
+    config.cache_ttl = 120
+    pipe = RAGPipeline(config, embedder=fake_embedder)
+    question = "overfitting"
+    assert pipe.answer(question).sources
+    config.query_expansion = False
+    assert not pipe.retrieve(question)
+    buffered = pipe.answer(question)
+    assert buffered.sources == []
+    assert buffered.meta["cache"] == "miss"
+    assert buffered.meta["query"]["expansions"] == []
+    streamed = list(pipe.answer_stream(question))
+    assert streamed[0]["sources"] == []
+    assert streamed[-1]["meta"]["query"]["expansions"] == []
+
+
+def test_search_miss_does_not_tell_user_to_build_an_existing_index(config, fake_embedder):
+    config.retrieval_mode = "sparse"
+    pipe = RAGPipeline(config, embedder=fake_embedder)
+    assert pipe.build_index()["chunks"] > 0
+    query = "kumquat"
+    result = pipe.answer(query)
+    assert result.sources == []
+    assert result.answer and "build" not in result.answer
+    tokens = [e["text"] for e in pipe.answer_stream(query) if e["type"] == "token"]
+    assert "".join(tokens) == result.answer
