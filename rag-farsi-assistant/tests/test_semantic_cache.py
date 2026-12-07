@@ -220,3 +220,28 @@ def test_exact_ttl_cache_still_default_when_semantic_disabled(
     from src.cache import TTLCache
 
     assert isinstance(pipe.cache, TTLCache)
+
+
+def test_lru_promotion_does_not_extend_ttl(embedder, clock):
+    cache = SemanticCache(embedder, ttl=10, threshold=1, clock=clock)
+    cache.put("old", "a", namespace="old")
+    clock.now += 6
+    cache.put("new", "b", namespace="new")
+    assert cache.lookup("old", namespace="old")[0]  # now most recently used
+    clock.now += 5
+    assert cache.lookup("old", namespace="old") == (False, None, None)
+    assert cache.lookup("new", namespace="new")[1] == "b"
+    assert cache.stats["expirations"] == 1
+
+
+def test_expired_entry_does_not_evict_a_fresh_entry(embedder, clock):
+    cache = SemanticCache(embedder, ttl=10, threshold=1, maxsize=2, clock=clock)
+    cache.put("old", "a", namespace="old")
+    clock.now += 6
+    cache.put("new", "b", namespace="new")
+    assert cache.lookup("old", namespace="old")[0]
+    clock.now += 5
+    cache.put("third", "c", namespace="third")
+    assert cache.lookup("new", namespace="new")[1] == "b"
+    assert cache.stats["evictions"] == 0
+    assert cache.stats["expirations"] == 1

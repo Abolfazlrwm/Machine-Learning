@@ -113,9 +113,8 @@ class SemanticCache:
         near-misses while tuning the threshold).
         """
         vec = _unit(self._embedder.embed([question])[0])
-        now = self._clock()
         with self._lock:
-            self._drop_expired(now)
+            self._drop_expired(self._clock())
             best_sim = -1.0
             best_item_key: str | None = None
             for item_key, (stored_at, ns, stored_vec, _value) in self._entries.items():
@@ -139,8 +138,9 @@ class SemanticCache:
         """Store an answer under the embedded question (LRU-bounded)."""
         vec = _unit(self._embedder.embed([question])[0])
         key = self._key(question, namespace)
-        now = self._clock()
         with self._lock:
+            now = self._clock()
+            self._drop_expired(now)
             if key in self._entries:
                 self._entries.move_to_end(key)
             elif len(self._entries) >= self._maxsize:
@@ -180,12 +180,13 @@ class SemanticCache:
         return f"{namespace}\x00{question}"
 
     def _drop_expired(self, now: float) -> None:
-        """Lazy expiry sweep from the LRU front (oldest first)."""
+        """Purge by insertion time, independent of access-based LRU order."""
         if not self._ttl:
             return
-        while self._entries:
-            stored_at = next(iter(self._entries.values()))[0]
-            if now - stored_at <= self._ttl:
-                break
-            self._entries.popitem(last=False)
-            self._expirations += 1
+        expired = [
+            key for key, entry in self._entries.items()
+            if now - entry[0] > self._ttl
+        ]
+        for key in expired:
+            del self._entries[key]
+        self._expirations += len(expired)
