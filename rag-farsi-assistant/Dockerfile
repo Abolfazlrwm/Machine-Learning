@@ -1,5 +1,5 @@
 # Streamlit chat UI for the Persian RAG assistant.
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
