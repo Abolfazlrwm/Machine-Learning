@@ -25,11 +25,11 @@ import re
 import numpy as np
 from src.bm25 import tokenize
 
-_SENT_RE = re.compile(r"[^.!؟?\n]+[.!؟?\n]*")
+_SENT_RE = re.compile(r"[^.!؟?…\r\n]+[.!؟?…\r\n]*")
 
 
 def split_sentences(text: str) -> list[str]:
-    """Sentence splitter that understands Persian enders (؟ ؟ … and newlines)."""
+    """Sentence splitter that understands Persian enders (؟ … and newlines)."""
     return [s.strip() for s in _SENT_RE.findall(text) if s.strip()]
 
 
@@ -65,6 +65,8 @@ def ndcg_at_k(ranked_docs: list[str], expected_doc: str, k: int) -> float:
     the top-k — 0 otherwise. Unlike MRR, it discounts deeper hits the
     same way but integrates cleanly with graded relevance later.
     """
+    if k <= 0:
+        return 0.0
     for rank, doc in enumerate(ranked_docs[:k], start=1):
         if doc == expected_doc:
             return 1.0 / math.log2(rank + 1)
@@ -110,7 +112,8 @@ def faithfulness(answer: str, contexts: list[str], tau: float = 0.5) -> float:
     """Fraction of answer sentences whose tokens are grounded in the contexts.
 
     A sentence is *supported* when at least ``tau`` of its (non-stopword)
-    tokens appear in the union of the contexts.
+    tokens appear in the union of the contexts. Ignore fragments with no
+    content tokens and return zero when there is no scorable claim.
     """
     sentences = split_sentences(answer)
     if not sentences:
@@ -119,11 +122,16 @@ def faithfulness(answer: str, contexts: list[str], tau: float = 0.5) -> float:
     for text in contexts:
         union |= _token_set(text)
     supported = 0
+    claims = 0
     for sentence in sentences:
         tokens = _token_set(sentence)
-        if not tokens or _coverage(union, tokens) >= tau:
+        # Fragments with no content words are not evidence for or against a claim.
+        if not tokens:
+            continue
+        claims += 1
+        if _coverage(union, tokens) >= tau:
             supported += 1
-    return supported / len(sentences)
+    return supported / claims if claims else 0.0
 
 
 def answer_relevancy(question: str, answer: str, embedder=None) -> float:

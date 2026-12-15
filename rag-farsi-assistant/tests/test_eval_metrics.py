@@ -135,3 +135,20 @@ def test_mode_comparison_builds_the_index_once(config, fake_embedder, monkeypatc
     per_mode = evaluate.run_comparison(config, fake_embedder, rebuild=False, rerank=True)
     assert len(builds) == 1
     assert set(per_mode) == {"dense", "sparse", "hybrid", "hybrid+rerank"}
+
+
+def test_nonpositive_cutoff_does_not_reward_a_hit():
+    assert ndcg_at_k(["gold", "other"], "gold", -1) == 0.0
+    assert ndcg_at_k(["gold", "other"], "gold", 0) == 0.0
+
+
+def test_faithfulness_ignores_fragments_with_no_claims():
+    assert faithfulness("و به از", []) == 0.0
+    assert faithfulness("و به از. باران شدید.", []) == 0.0
+    assert faithfulness("و به از. باران شدید.", ["باران شدید"]) == 1.0
+
+
+def test_persian_ellipsis_separates_supported_and_unsupported_claims():
+    answer = "باران شدید… آفتاب گرم."
+    assert split_sentences(answer) == ["باران شدید…", "آفتاب گرم."]
+    assert faithfulness(answer, ["باران شدید"]) == 0.5
