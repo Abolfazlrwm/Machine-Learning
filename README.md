@@ -7,6 +7,12 @@ scikit-learn pipelines to LLM-powered retrieval. Every project ships with a
 structured codebase (`src/` + `tests/`), real evaluation numbers and a
 documented methodology.
 
+**Three paths through the work:** [check a TinyGPT derivative against finite differences](tiny-gpt-from-scratch/tests/test_autograd.py),
+[try a cited Persian answer](https://huggingface.co/spaces/Abol0pati/farsi-rag-assistant),
+or [inspect the retrieval metric tests](rag-farsi-assistant/tests/test_eval_metrics.py).
+The [visual portfolio](https://abolfazlrwm-ml-portfolio.vercel.app) is for browsing;
+[GitHub Pages](https://abolfazlrwm.github.io/Machine-Learning/) hosts the project guides and API examples.
+
 ## ⚡ Live demos — the product, one click away
 
 No install, no signup: both demos run **entirely in your browser**. Click a
