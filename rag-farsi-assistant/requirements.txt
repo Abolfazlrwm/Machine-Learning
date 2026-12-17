@@ -5,4 +5,4 @@ sentence-transformers>=6.3.0
 faiss-cpu>=1.16.0
 numpy>=2.5.5
 requests>=2.31.0
-streamlit>=1.67.0
+streamlit>=1.68.0
