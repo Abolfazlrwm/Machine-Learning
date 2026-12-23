@@ -3,7 +3,7 @@
 sentence-transformers>=6.3.0
 faiss-cpu>=1.16.1
 requests>=2.31.0
-pandas>=3.1.1
+pandas>=3.1.2
 # Pinned to the minor series the committed SMS artifact was pickled with
 # (sms-spam/artifacts/spam_classifier.meta.json): pickles are only
 # guaranteed with the writing version. Retrain the artifact when bumping.
