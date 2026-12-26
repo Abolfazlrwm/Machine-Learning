@@ -29,7 +29,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install numpy requests pytest pypdf faiss-cpu ruff
           pip install -r serving/requirements-dev.txt
-          pip install pandas "scikit-learn<1.10" scipy joblib nltk xgboost yfinance matplotlib plotly
+          pip install pandas "scikit-learn<1.11" scipy joblib nltk xgboost yfinance matplotlib plotly
           python -m nltk.downloader -q stopwords wordnet
       - name: Lint (whole tree)
         run: ruff check .

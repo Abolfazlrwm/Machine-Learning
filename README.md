@@ -251,7 +251,7 @@ python download_data.py
 |---|---|---|
 | `recommender-system` | MovieLens ml-latest-small (`ratings.csv`, `movies.csv`) | [GroupLens](https://grouplens.org/datasets/movielens/) |
 | `ai-text-detector` | Human vs AI Generated Text (`Data`, `Labels`) | Kaggle — mirrored byte-for-byte as a [release asset](https://github.com/Abolfazlrwm/Machine-Learning/releases/tag/datasets-v1) |
-| `sms-spam` | SMS Spam Collection (5,574 messages) | bundled at `sms-spam/data/spam.csv` |
+| `sms-spam` | SMS Spam Collection (5,572 messages) | bundled at `sms-spam/data/spam.csv` |
 
 Trained model artifacts (`*.joblib`, `*.pkl`) and generated reports
 (`stock-movement-ml/reports/`) are git-ignored as well — recreate them by

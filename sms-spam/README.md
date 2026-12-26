@@ -7,7 +7,7 @@ tuned with 5-fold `GridSearchCV`.
 
 ## Results
 
-Trained on the bundled `data/spam.csv` (5,574 messages, 20% holdout):
+Trained on the bundled `data/spam.csv` (5,572 messages, 20% holdout):
 
 | Metric | Score |
 |---|---|
@@ -38,7 +38,7 @@ src/preprocess.py   cleaning: lowercase, strip URLs/digits/punctuation,
 src/train.py        dataset loader, pipeline builder, GridSearchCV entry
                     point — train_model() returns its metrics dict
 src/predict.py      inference against artifacts/spam_classifier.pkl
-data/spam.csv       the bundled UCI dataset (5,574 messages)
+data/spam.csv       the bundled UCI dataset (5,572 messages)
 artifacts/          committed fitted pipeline (~228 KB) + its provenance
                     sidecar spam_classifier.meta.json (scikit-learn/Python
                     versions, SHA-256 of artifact and dataset, metrics)
@@ -61,7 +61,7 @@ tests/              9 network-free unit tests (cleaning, loader, pipeline,
 
 A pickled scikit-learn pipeline is only guaranteed to behave identically
 under the scikit-learn version that wrote it. The committed artifact was
-trained with the version recorded in the sidecar (currently 1.9.1, which
+trained with the version recorded in the sidecar (currently 1.10.0, which
 reproduces the numbers above exactly); the serving image pins scikit-learn
 to that minor series and logs a warning on drift. When you bump
 scikit-learn, retrain (`python -m src.train --train data/spam.csv`) and

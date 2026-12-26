@@ -17,6 +17,11 @@ and versioning follows SemVer on the repository-level tags (`v*`).
   buffered and streamed retrieval. A search miss in an existing index no
   longer tells the user to rebuild it.
 
+### Changed — scikit-learn 1.10
+- The SMS model is retrained with scikit-learn 1.10, and the serving image and
+  CI move to that series. All 5,572 bundled messages get the same label and
+  probability as before.
+
 ## [2.14.0] — 2026-12-07
 
 An engineering audit of the whole repository: every finding was reproduced
