@@ -7,7 +7,7 @@ artifact): TF-IDF (unigrams + bigrams) → Logistic Regression, tuned with
 
 ## Results
 
-5,574 bundled SMS messages, 20% holdout, seed 42 — the numbers are
+5,572 bundled SMS messages, 20% holdout, seed 42 — the numbers are
 reproduced exactly by the refactored package (`python -m src.train
 --train data/spam.csv`):
 
